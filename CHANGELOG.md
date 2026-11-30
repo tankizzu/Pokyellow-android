@@ -1,13 +1,14 @@
 # CHANGELOG
 
-## 2026-11-30 – TAGLIO dall'app (D-124, D-125)
+## 2026-11-30 – TAGLIO dall'app, sporgenze, Azzurropoli (D-124..D-127), 0.15.3
 - Nella scheda del Pokémon le mosse da usare fuori dalla lotta (TAGLIO, SURF, FORZA, FLASH…) hanno ▶: un tocco le usa,
   l'app passa da sola per i menu del gioco e si vede subito il testo "PIKACHU TAGLIA tutto!".
 - Dopo TAGLIO il riquadro del testo non salta più in alto e in basso mentre l'albero sparisce (D-124).
 - Se la mossa non si può usare si vede il messaggio del gioco, poi l'app richiude da sola i menu del gioco.
 - Toccando per camminare il percorso salta le sporgenze come nel gioco (prima le evitava, D-126).
+- Strada 8: un pezzo di mappa non viene più scambiato per il riquadro del testo e spostato in alto (D-127).
 - Prove: da Aranciopoli per Strada 6, Sotterraneo, Strada 5, Celestopoli, Strada 9 (albero e sporgenze), Strada 10,
-  Tunnel Roccioso (due piani) fino a Lavandonia; prove AppTaglioTest e MapGridTest.
+  Tunnel Roccioso (due piani), Lavandonia, Strada 8, Sotterraneo, Strada 7 fino ad Azzurropoli; prove AppTaglioTest e MapGridTest.
 
 ## 2026-11-28 – Ponte Pepita, Bill, M/N Anna e palestra di Lt. Surge, 0.15.2
 - Le persone che restano ferme sotto il riquadro di testo non spariscono e non tornano a scatti (continuità, D-121).

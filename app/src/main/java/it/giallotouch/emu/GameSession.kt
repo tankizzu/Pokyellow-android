@@ -78,6 +78,20 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
     /** Pulsante START visibile in questo fotogramma (D-098). */
     @Volatile var startOk = false
     private var dlgDbg = ""
+    /** D-127: dialogo visto nelle caselle; fotogrammi di dialogo dedotto dalla sola immagine; deduzione sospesa. */
+    private var dialogConfirmed = false
+    private var guessRun = 0
+    private var guessBlocked = false
+    /** Disegno dell'angolo in alto a sinistra del riquadro vero (righe 96–103, colonne 0–15: scuro/chiaro), preso dal primo dialogo. */
+    private var boxCornerRef: LongArray? = null
+    private fun boxCorner(px: IntArray): LongArray {
+        val out = LongArray(2)
+        for (y in 0 until 8) for (x in 0 until 16) {
+            val c = px[(96 + y) * NativeCore.WIDTH + x]
+            if (((c shr 16) and 255) + ((c shr 8) and 255) + (c and 255) < 300) { val i = y * 16 + x; out[i / 64] = out[i / 64] or (1L shl (i % 64)) }
+        }
+        return out
+    }
     private var startAfterDialog = 0
     private var startMapId = -1
     private var startOnWarp = false
@@ -1390,23 +1404,29 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                 // Il riquadro deve essere già disegnato nell'immagine (bordo superiore scuro alla riga 96-103): nei primi
                 // fotogrammi la mappa delle caselle lo ha già ma l'immagine no, e si spostava un pezzo di mappa (D-086).
                 if (dialog && !(boxBorderDrawn(back) && boxSidesDrawn(back))) dialog = false
+                // Dialogo confermato dalle caselle (D-127): solo dopo un dialogo vero vale la regola della fine qui sotto.
+                if (dialog) { dialogConfirmed = true; guessRun = 0; guessBlocked = false; if (boxCornerRef == null) boxCornerRef = boxCorner(back) }
+                if (guessBlocked && !boxBorderDrawn(back)) guessBlocked = false
                 // Fine dialogo: le caselle non hanno più il riquadro ma l'immagine sì (arriva dopo) per un fotogramma,
                 // e il dialogo compariva in basso (D-092). Finché il riquadro è ancora disegnato si continua a spostarlo.
                 // Dopo TAGLIO (D-124) il gioco toglie il riquadro dalle caselle ma lo lascia sullo schermo ~20 fotogrammi
                 // (l'albero sparisce sotto): con il limite di 3 il riquadro saltava in alto e in basso a ogni fotogramma.
-                if (!dialog && dialogWas && dialogEnd < 60 && !partyAfterField && !itemExecutor.busy && !battleSplit && !inBattleRaw && (frameMask.ready || (extendedActive && extendedIsMap))) {
+                if (!dialog && dialogWas && dialogConfirmed && dialogEnd < 60 && !partyAfterField && !itemExecutor.busy && !battleSplit && !inBattleRaw && (frameMask.ready || (extendedActive && extendedIsMap))) {
                     if (boxBorderDrawn(back) && boxSidesDrawn(back)) { dialog = true; dialogEnd++ }
                 }
                 // Inizio dialogo (D-108): a volte l'immagine ha già il riquadro e le caselle non ancora; prima per un
                 // fotogramma il riquadro si vedeva al suo posto in basso (con START). Riquadro largo tutto lo schermo,
                 // bordo e interno puliti: è un dialogo.
                 // Mai durante la dissolvenza d'una porta (D-113): al cancello della Strada 2 la terra sbiadita sembrava un riquadro.
-                if (!dialog && !dialogWas && !doorPending && !partyAfterField && !itemExecutor.busy && !battleSplit && !inBattleRaw && (frameMask.ready || (extendedActive && extendedIsMap)) && mainMenuItems == 0 &&
+                // Sulla Strada 8 (D-127) un pezzo di mappa (tetto bianco tra bordi scuri) sembrava un riquadro e saliva in alto per
+                // un secondo e mezzo: l'immagine da sola vale al massimo 4 fotogrammi, poi serve la conferma delle caselle.
+                if (!dialog && (!dialogWas || !dialogConfirmed) && guessRun < 4 && !guessBlocked && boxCornerRef?.contentEquals(boxCorner(back)) == true && !doorPending && !partyAfterField && !itemExecutor.busy && !battleSplit && !inBattleRaw && (frameMask.ready || (extendedActive && extendedIsMap)) && mainMenuItems == 0 &&
                     !namingShown && !trainerCardShown && yn == null && nameList == null && boxBorderDrawn(back) && boxInnerClean(back) && boxEdgesDark(back) && boxSidesDrawn(back)) {
                     dialog = true
                     if (!frameMask.ready) mapUnderDialog = true
-                }
-                if (dialog && dialogEnd == 0) dialogWas = true else if (!dialog) { dialogWas = false; dialogEnd = 0 }
+                    if (++guessRun >= 4) guessBlocked = true
+                } else if (!dialog && !dialogConfirmed) guessRun = 0
+                if (dialog && dialogEnd == 0) dialogWas = true else if (!dialog) { dialogWas = false; dialogEnd = 0; dialogConfirmed = false }
                 if (debugPeople) dlgDbg = "dab=${if (dialogAtBottom(frameTiles)) 1 else 0} fm=${if (frameMask.ready) 1 else 0} bb=${if (boxBorderDrawn(back)) 1 else 0} bs=${if (boxSidesDrawn(back)) 1 else 0} bi=${if (boxInnerClean(back)) 1 else 0} em=${if (extendedActive && extendedIsMap) 1 else 0} d=${if (dialog) 1 else 0}"
                 if (holdBattleEnd) {
                     // dialogo di prima (vedi D-089)
