@@ -36,4 +36,24 @@ class MapGridTest {
         // ma se la porta è l'arrivo ci si va
         assertEquals(1, g.path(0, 0, setOf(1 to 0))?.size)
     }
+
+    /** Colonna 1×3 del set esterno: erba 0x2C, sporgenza 0x37 (non calpestabile), erba 0x2C. */
+    private fun sporgenza() = MapGrid(1, 3, booleanArrayOf(true, false, true), emptySet(), intArrayOf(0x2C, 0x37, 0x2C), tileset = 0)
+
+    @Test
+    fun sporgenza_siSaltaInGiu() {
+        val g = sporgenza()
+        assertEquals(listOf(MapGrid.Dir.DOWN, MapGrid.Dir.DOWN), g.path(0, 0, setOf(0 to 2)))
+        assertEquals(setOf(0), g.lastPathJumps)
+    }
+
+    @Test
+    fun sporgenza_nonSiRisale() {
+        assertNull(sporgenza().path(0, 2, setOf(0 to 0)))
+    }
+
+    @Test
+    fun sporgenza_soloNelSetEsterno() {
+        assertNull(MapGrid(1, 3, booleanArrayOf(true, false, true), emptySet(), intArrayOf(0x2C, 0x37, 0x2C), tileset = 17).path(0, 0, setOf(0 to 2)))
+    }
 }

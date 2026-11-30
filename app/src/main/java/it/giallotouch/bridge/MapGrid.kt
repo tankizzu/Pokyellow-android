@@ -9,8 +9,9 @@ import it.giallotouch.bridge.MemoryMapIt as M
  * Gli oggetti che il gioco ha nascosto (lista D5D2 + bit D5AA) non contano: né ostacolo né da toccare.
  * Dislivelli (grotte, foresta): tra certe coppie di tile il gioco non lascia passare anche se entrambi sono
  * calpestabili (tabella TilePairCollisionsLand), e il percorso ne tiene conto (D-120).
- * Casi non ancora gestiti (sporgenze da saltare, acqua con Surf) risultano non
- * calpestabili: il percorso li evita, e comunque è sempre il gioco a decidere se un passo riesce.
+ * Sporgenze (D-126): dal tile giusto, verso la sporgenza nella direzione giusta, il gioco fa saltare di due passi
+ * (tabella LedgeTiles del gioco, solo set esterno); nel percorso il salto è la stessa direzione due volte e
+ * [lastPathJumps] dice dove comincia. Acqua con Surf: non calpestabile. È sempre il gioco a decidere se un passo riesce.
  */
 class MapGrid(
     val width: Int,
@@ -55,26 +56,46 @@ class MapGrid(
         return TILE_PAIRS.any { it.first == tileset && (it.second == ta && it.third == tb || it.second == tb && it.third == ta) }
     }
 
+    /** Salto della sporgenza: da [a] verso [d] il gioco fa saltare di due passi (stessa tabella del gioco). */
+    fun ledgeJump(a: Pair<Int, Int>, d: Dir): Boolean {
+        if (tileset != OVERWORLD) return false
+        val b = a.first + d.dx to a.second + d.dy
+        if (!inside(a.first, a.second) || !inside(b.first, b.second)) return false
+        val ta = tiles[a.second * width + a.first]; val tb = tiles[b.second * width + b.first]
+        return LEDGES.any { it.first == d && it.second == ta && it.third == tb }
+    }
+
+    /** Indici del percorso trovato per ultimo in cui comincia un salto (due passi nella stessa direzione). */
+    var lastPathJumps: Set<Int> = emptySet()
+        private set
+
     /** Percorso più breve (direzioni) da (sx, sy) a uno degli obiettivi; null se irraggiungibile. */
     fun path(sx: Int, sy: Int, goals: Set<Pair<Int, Int>>): List<Dir>? {
+        lastPathJumps = emptySet()
         if ((sx to sy) in goals) return emptyList()
-        val prev = HashMap<Pair<Int, Int>, Pair<Pair<Int, Int>, Dir>>()
+        // per ogni passo raggiunto: da dove, in che direzione, e se con un salto (2 passi)
+        val prev = HashMap<Pair<Int, Int>, Triple<Pair<Int, Int>, Dir, Boolean>>()
         val queue = ArrayDeque(listOf(sx to sy))
         val seen = hashSetOf(sx to sy)
         while (queue.isNotEmpty()) {
             val cur = queue.removeFirst()
             for (d in Dir.entries) {
-                val next = cur.first + d.dx to cur.second + d.dy
-                if (next in seen || !isFree(next.first, next.second) || stepBlocked(cur, next)) continue
+                var next = cur.first + d.dx to cur.second + d.dy
+                var jump = false
+                if (ledgeJump(cur, d)) { next = cur.first + 2 * d.dx to cur.second + 2 * d.dy; jump = true }
+                if (next in seen || !isFree(next.first, next.second) || (!jump && stepBlocked(cur, next))) continue
                 // passando su una porta o una scala il gioco cambia luogo: solo se è lì che si vuole andare
                 if (next in warps && next !in goals) continue
                 seen += next
-                prev[next] = cur to d
+                prev[next] = Triple(cur, d, jump)
                 if (next in goals) {
-                    val out = ArrayList<Dir>()
+                    val rev = ArrayList<Pair<Dir, Boolean>>()
                     var c = next
-                    while (c != (sx to sy)) { val (p, dir) = prev.getValue(c); out += dir; c = p }
-                    return out.reversed()
+                    while (c != (sx to sy)) { val (p, dir, j) = prev.getValue(c); rev += dir to j; c = p }
+                    val out = ArrayList<Dir>(); val jumps = HashSet<Int>()
+                    for ((dir, j) in rev.reversed()) { if (j) { jumps += out.size; out += dir }; out += dir }
+                    lastPathJumps = jumps
+                    return out
                 }
                 queue.addLast(next)
             }
@@ -89,6 +110,13 @@ class MapGrid(
     companion object {
         /** Numero di porte del luogo, poi 4 byte per porta: riga, colonna, porta e luogo di arrivo. */
         private const val WARPS = 0xD3B2
+        private const val OVERWORLD = 0
+        /** LedgeTiles del gioco: direzione, tile su cui si sta, tile della sporgenza. */
+        private val LEDGES = listOf(
+            Triple(Dir.DOWN, 0x2C, 0x37), Triple(Dir.DOWN, 0x39, 0x36), Triple(Dir.DOWN, 0x39, 0x37),
+            Triple(Dir.LEFT, 0x2C, 0x27), Triple(Dir.LEFT, 0x39, 0x27),
+            Triple(Dir.RIGHT, 0x2C, 0x0D), Triple(Dir.RIGHT, 0x2C, 0x1D), Triple(Dir.RIGHT, 0x39, 0x0D),
+        )
         private const val CAVERN = 17
         private const val FOREST = 3
         /** TilePairCollisionsLand del gioco: set, tile, tile. */

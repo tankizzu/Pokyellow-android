@@ -817,7 +817,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
             val path = grid.path(px, py, spots.keys) ?: return
             var end = px to py
             for (d in path) end = end.first + d.dx to end.second + d.dy
-            walker.start(path, spots[end])
+            walker.start(path, spots[end], grid.lastPathJumps)
         } else {
             // Tocco nel vuoto: se accanto (o oltre un bancone) c'è qualcuno o un cartello, ci si gira e si parla;
             // altrimenti è il tasto A (D-044).
@@ -828,7 +828,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                 walker.start(emptyList(), face)
                 return
             }
-            if (TAP_WALKS_TO_GROUND && grid.isFree(tx, ty)) grid.path(px, py, setOf(tx to ty))?.let { walker.start(it, null) }
+            if (TAP_WALKS_TO_GROUND && grid.isFree(tx, ty)) grid.path(px, py, setOf(tx to ty))?.let { walker.start(it, null, grid.lastPathJumps) }
             else pendingA = 8
         }
     }
@@ -1004,7 +1004,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
             val grid = MapGrid.build(::readBytes, rom) ?: return@Runnable
             val px = NativeCore.nativeReadMemory(handle, MemoryMapIt.X_COORD)
             val py = NativeCore.nativeReadMemory(handle, MemoryMapIt.Y_COORD)
-            grid.path(px, py, setOf(x to y))?.let { walker.start(it, null) }
+            grid.path(px, py, setOf(x to y))?.let { walker.start(it, null, grid.lastPathJumps) }
         })
     }
 

@@ -19,8 +19,13 @@ class WalkExecutor(private val maxFramesPerStep: Int = 50) {
 
     val busy: Boolean get() = phase != Phase.IDLE
 
-    fun start(path: List<MapGrid.Dir>, faceAtEnd: MapGrid.Dir?) {
+    /** Indici (nel percorso rimasto) dove comincia un salto di sporgenza: due passi uguali, comandi bloccati in aria (D-126). */
+    private val jumps = HashSet<Int>()
+    private var done = 0
+
+    fun start(path: List<MapGrid.Dir>, faceAtEnd: MapGrid.Dir?, jumpStarts: Set<Int> = emptySet()) {
         steps.clear(); steps.addAll(path)
+        jumps.clear(); jumps.addAll(jumpStarts); done = 0
         face = faceAtEnd
         stepStart = null
         counter = 0
@@ -32,19 +37,24 @@ class WalkExecutor(private val maxFramesPerStep: Int = 50) {
     /** Una chiamata per fotogramma. [gameBusy] = scena, lotta, testo o menu in corso. */
     fun step(pos: Position, gameBusy: Boolean): Int {
         if (phase == Phase.IDLE) return 0
-        if (gameBusy) { cancel(); return 0 }
+        val jumping = phase == Phase.WALK && done in jumps
+        if (gameBusy && !jumping) { cancel(); return 0 }
         return when (phase) {
             Phase.WALK -> {
                 val start = stepStart ?: pos.also { stepStart = it; counter = 0 }
                 if (pos != start) {
                     if (pos.map != start.map) { cancel(); return 0 }   // porta o scala: si è cambiato luogo
-                    steps.removeFirst()
+                    // in un salto si aspetta di essere atterrati, due passi più in là
+                    val need = if (jumping) 2 else 1
+                    if (Math.abs(pos.x - start.x) + Math.abs(pos.y - start.y) < need) { if (++counter > maxFramesPerStep * 2) cancel(); return 0 }
+                    repeat(need) { steps.removeFirst() }
+                    done += need
                     stepStart = null
                     if (steps.isEmpty()) { phase = if (face != null) Phase.SETTLE else Phase.IDLE; counter = 0; return 0 }
-                    return step(pos, gameBusy)
+                    return if (gameBusy) 0 else step(pos, gameBusy)
                 }
-                if (++counter > maxFramesPerStep) { cancel(); return 0 }  // passo non riuscito: ci si ferma
-                steps.first().key
+                if (++counter > (if (jumping) maxFramesPerStep * 2 else maxFramesPerStep)) { cancel(); return 0 }  // passo non riuscito: ci si ferma
+                if (jumping && gameBusy) 0 else steps.first().key
             }
             Phase.SETTLE -> { if (++counter >= 18) { phase = Phase.TURN; counter = 0 }; 0 }
             Phase.TURN -> { if (++counter >= 4) { phase = Phase.PAUSE; counter = 0 }; face!!.key }
