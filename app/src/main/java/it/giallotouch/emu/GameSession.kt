@@ -1367,8 +1367,13 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                 if (ynNow != null || ynBoxStill) ynGone = 0 else if (ynGone < 99) ynGone++
                 val yn = ynNow ?: lastYn?.takeIf { ynBoxStill || ynGone <= 2 }
                 // Mentre l'app guida i menu del gioco le sue domande ("Su quale POKéMON…?") non si mostrano (D-071).
+                // solo la richiesta "Scegli un POKéMON." (Sc… in (1,14)): il messaggio della mossa resta visibile
+                val partyAfterField = (fieldMoveEnd > 0 || closingFrames > 0) && (frameTiles[1 * 20 + 4].toInt() and 0xFF) == 0x71 &&
+                    (frameTiles[14 * 20 + 1].toInt() and 0xFF) == 0x92 && (frameTiles[14 * 20 + 2].toInt() and 0xFF) == 0xA2
                 var dialog = !itemExecutor.busy && !battleSplit && !trainerCardShown && !namingShown && mainMenuItems == 0 &&
-                    NativeCore.nativeReadMemory(handle, MemoryMapIt.IS_IN_BATTLE) == 0 && dialogAtBottom(frameTiles)
+                    NativeCore.nativeReadMemory(handle, MemoryMapIt.IS_IN_BATTLE) == 0 && dialogAtBottom(frameTiles) &&
+                    // dopo una mossa fuori lotta non usabile, "Scegli un POKéMON." del menu del gioco che l'app richiude (D-125)
+                    !partyAfterField
                 // Senza un'immagine di prima del dialogo (partita caricata a dialogo aperto) il dialogo resta al suo posto.
                 val onScreen = (inBattleRaw && (frameMenu.kind == MenuKind.BATTLE_MOVES || executor.navigatingFight)) || dialog || yn != null || nameList != null || nameTail > 0 || forgetMoves != null || etherList || shopMenuShown || pcChoice.isNotEmpty() || hidingOldMenus() ||
                     ((NativeCore.nativeReadMemory(handle, MemoryMapIt.IS_IN_BATTLE) != 0 || pendingClose) && (frameTiles[1 * 20 + 4].toInt() and 0xFF) == 0x71)
@@ -1389,14 +1394,14 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                 // e il dialogo compariva in basso (D-092). Finché il riquadro è ancora disegnato si continua a spostarlo.
                 // Dopo TAGLIO (D-124) il gioco toglie il riquadro dalle caselle ma lo lascia sullo schermo ~20 fotogrammi
                 // (l'albero sparisce sotto): con il limite di 3 il riquadro saltava in alto e in basso a ogni fotogramma.
-                if (!dialog && dialogWas && dialogEnd < 60 && !itemExecutor.busy && !battleSplit && !inBattleRaw && (frameMask.ready || (extendedActive && extendedIsMap))) {
+                if (!dialog && dialogWas && dialogEnd < 60 && !partyAfterField && !itemExecutor.busy && !battleSplit && !inBattleRaw && (frameMask.ready || (extendedActive && extendedIsMap))) {
                     if (boxBorderDrawn(back) && boxSidesDrawn(back)) { dialog = true; dialogEnd++ }
                 }
                 // Inizio dialogo (D-108): a volte l'immagine ha già il riquadro e le caselle non ancora; prima per un
                 // fotogramma il riquadro si vedeva al suo posto in basso (con START). Riquadro largo tutto lo schermo,
                 // bordo e interno puliti: è un dialogo.
                 // Mai durante la dissolvenza d'una porta (D-113): al cancello della Strada 2 la terra sbiadita sembrava un riquadro.
-                if (!dialog && !dialogWas && !doorPending && !itemExecutor.busy && !battleSplit && !inBattleRaw && (frameMask.ready || (extendedActive && extendedIsMap)) && mainMenuItems == 0 &&
+                if (!dialog && !dialogWas && !doorPending && !partyAfterField && !itemExecutor.busy && !battleSplit && !inBattleRaw && (frameMask.ready || (extendedActive && extendedIsMap)) && mainMenuItems == 0 &&
                     !namingShown && !trainerCardShown && yn == null && nameList == null && boxBorderDrawn(back) && boxInnerClean(back) && boxEdgesDark(back) && boxSidesDrawn(back)) {
                     dialog = true
                     if (!frameMask.ready) mapUnderDialog = true
@@ -1453,6 +1458,12 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                 }
                 if (trainerOpening > 0) trainerOpening = if (trainerCardShown) 0 else trainerOpening - 1
                 checkPendingClose(NativeCore.nativeReadMemory(handle, MemoryMapIt.JOY_IGNORE) == 0 && FreeRoam.screenIsMap(frameTiles))
+                // Mossa fuori lotta non usabile ("Non c'è niente da TAGLIARE qui!", D-125): letto il messaggio il gioco torna
+                // al suo menu della squadra; l'app lo richiude come dopo uno strumento.
+                if (fieldMoveEnd > 0 && !itemExecutor.busy && closingFrames == 0) {
+                    val k = ItemMenus.read(frameVars, frameTiles, 0).kind
+                    if (k == ItemMenus.Kind.PARTY || k == ItemMenus.Kind.PARTY_SUB || k == ItemMenus.Kind.START_MENU) { closingFrames = 60 * 8; closingCalm = 0; fieldMoveEnd = 0 }
+                }
                 val hide = hidingOldMenus()
                 val boxes = buildList {
                     // In lotta si copre solo la scena (righe 0–11): il testo del gioco ("…si è ripreso di 8!") resta.
