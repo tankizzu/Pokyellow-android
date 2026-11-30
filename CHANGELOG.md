@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-11-30 – TAGLIO dall'app (D-124, D-125)
+- Nella scheda del Pokémon le mosse da usare fuori dalla lotta (TAGLIO, SURF, FORZA, FLASH…) hanno ▶: un tocco le usa,
+  l'app passa da sola per i menu del gioco e si vede subito il testo "PIKACHU TAGLIA tutto!".
+- Dopo TAGLIO il riquadro del testo non salta più in alto e in basso mentre l'albero sparisce (D-124).
+- Prove: da Aranciopoli (albero ritagliato) per la Strada 6 e il Sotterraneo fino alla Strada 5; prova AppTaglioTest.
+
 ## 2026-11-28 – Ponte Pepita, Bill, M/N Anna e palestra di Lt. Surge, 0.15.2
 - Le persone che restano ferme sotto il riquadro di testo non spariscono e non tornano a scatti (continuità, D-121).
 - Vista estesa ferma nello stesso posto: a parità di allineamento resta quello di prima, niente salti di un passo (D-122).

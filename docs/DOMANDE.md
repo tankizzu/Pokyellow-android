@@ -31,7 +31,7 @@ Rispondi anche solo con numero e lettera (es. "1a, 2c, 3a…").
    a) va bene così
    b) fammi prima un mockup
 5. **Mosse fuori dalla lotta** (Taglio, Surf, Volo, Flash…): nella scheda del Pokémon una riga per ogni mossa
-   utilizzabile (tocco = usa); Volo apre la lista delle città.
+   utilizzabile (tocco = usa); Volo apre la lista delle città. → fatto con la proposta a (D-125); Volo per ora apre la mappa del gioco.
    a) va bene così
    b) fammi prima un mockup
 6. **Etere / Elisir** (scelta della mossa a cui ridare PP): dopo "SU CHI?" la lista delle 4 mosse del Pokémon.

@@ -582,12 +582,22 @@ fun GameTeamScreen(
 
 /** Scheda del Pokémon nello stile del gioco (D-046): icona, nome, livello, vita, tipi, statistiche e mosse con PP. */
 @Composable
-fun GameMonScreen(sheet: IntArray, m: PartyMember, romData: RomData, onClose: () -> Unit, color: Boolean = false) {
+fun GameMonScreen(sheet: IntArray, m: PartyMember, romData: RomData, onClose: () -> Unit, color: Boolean = false, onFieldMove: ((Int) -> Unit)? = null) {
     BackHandler { onClose() }
+    // Mosse da usare fuori dalla lotta (D-125): segnate con ▶, un tocco le usa. Nel sottomenu del gioco sono le prime
+    // voci, nell'ordine delle mosse: l'indice è quante ce ne sono prima.
+    val field = m.moves.take(4).map { it.id in FIELD_MOVES }
     BoxWithConstraints(Modifier.fillMaxSize().background(paperOf(sheet))) {
         val density = LocalDensity.current
         val unit = with(density) { maxWidth.toPx() } / 160f
-        TileImage(sheet, 20, 35, unit, key = Pair(m, color)) {
+        val tilePx = 8 * unit
+        TileImage(sheet, 20, 35, unit, key = Pair(m, color), modifier = if (onFieldMove == null || field.none { it }) Modifier else Modifier.pointerInput(m) {
+            detectTapGestures { pos ->
+                val row = (pos.y / tilePx).toInt()
+                val k = (row - 26) / 2
+                if (row in 25..33 && k in field.indices && field[k]) onFieldMove(field.take(k).count { it })
+            }
+        }) {
             // Immagine del Pokémon dalla ROM, in basso e al centro di un riquadro 7×7 come nel gioco (D-047).
             val pic = romData.frontPic(m.species)
             if (pic != null) pic(pic, 8 + (56 - pic.width + 1) / 2, 24 + 56 - pic.height, if (color) romData.monPalette(m.species) else null)
@@ -606,6 +616,7 @@ fun GameMonScreen(sheet: IntArray, m: PartyMember, romData: RomData, onClose: ()
             for (k in 0 until 4) {
                 val mv = m.moves.getOrNull(k)
                 text(mv?.let { romData.moveName(it.id).take(11) } ?: "-", 2, 26 + 2 * k)
+                if (onFieldMove != null && field.getOrNull(k) == true) tile(TileCanvas.CURSOR, 1, 26 + 2 * k)
                 if (mv != null) {
                     val max = romData.maxPp(mv.id, mv.ppUps)
                     val pp = if (max != null) "${mv.pp}/$max" else "${mv.pp}"
@@ -616,6 +627,9 @@ fun GameMonScreen(sheet: IntArray, m: PartyMember, romData: RomData, onClose: ()
         BackBox(sheet, unit, 5, 39, onBack = onClose)
     }
 }
+
+/** Mosse usabili fuori dalla lotta (pokeyellow FieldMoves): TAGLIO, VOLO, SURF, FORZA, FLASH, FOSSA, TELETRASPORTO, UOVOBOMBA… */
+private val FIELD_MOVES = setOf(0x0F, 0x13, 0x39, 0x46, 0x94, 0x5B, 0x64, 0x87)
 
 /** POKéDEX nello stile del gioco (D-046): lista dei numeri fino all'ultimo visto (scorre col dito), visti e presi;
  *  tocco su una specie vista = sua scheda (D-054). */

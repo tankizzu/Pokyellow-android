@@ -642,7 +642,8 @@ fun GameScreen(session: GameSession, settings: Settings) {
             // SQUADRA e scheda del Pokémon nello stile del gioco (D-046).
             val sel = teamSelected
             val member = sel?.let { snapshot.party.getOrNull(it) }
-            if (member != null) GameMonScreen(sheet!!, member, session.romData, onClose = { teamSelected = null }, color = !blackWhite)
+            if (member != null) GameMonScreen(sheet!!, member, session.romData, onClose = { teamSelected = null }, color = !blackWhite,
+                onFieldMove = { k -> teamSelected = null; teamOpen = false; itemRequested = true; session.itemAction(ItemAction.FieldMove(sel, k)) })
             else GameTeamScreen(
                 sheet = sheet!!, party = snapshot.party, romData = session.romData,
                 onOpen = { teamSelected = it },

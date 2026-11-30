@@ -2214,6 +2214,13 @@ class ZzGlitchTest : AppScreensHarness() {
                     dbg("persone " + (1 until 16).filter { (d1[it * 16].toInt() and 0xFF) != 0 }
                         .map { "$it@(${(d2[it * 16 + 5].toInt() and 0xFF) - 4},${(d2[it * 16 + 4].toInt() and 0xFF) - 4})" }) }
                 "w" -> step(a[1].toInt())
+                "T" -> { if (a[1] == "start") tapTile(10f, rows() - 2f) else tapTile(a[1].toFloat(), a[2].toFloat()); step(40) }   // tocco sullo schermo dell'app
+                "c" -> { s.itemAction(it.giallotouch.bridge.ItemAction.FieldMove(a[1].toInt(), a[2].toInt())); var k = 0   // mossa fuori lotta dall'app (D-125)
+                    while (k++ < 600 && (s.itemExecutorBusyForTest || k < 10)) step(4)
+                    step(240); dbg("mossa fuori lotta: esecutore libero dopo ${k * 4} fotogrammi, tasti ${s.itemTrace}")
+                    val mv = s.memoryForTest(0xCC24, 16); val tm = s.memoryForTest(0xC3A0, 360)
+                    dbg("schermo ${it.giallotouch.bridge.ItemMenus.read(mv, tm, 0)} vars ${mv.joinToString("") { "%02x".format(it.toInt() and 0xFF) }}")
+                    for (r in 8..17) dbg("riga $r " + (0 until 20).joinToString("") { x -> "%02x".format(tm[r * 20 + x].toInt() and 0xFF) }) }
                 "cestini" -> {   // palestra di Lt. Surge: interruttori nei cestini (x dispari, righe 7/9/11), finché il cancello si apre
                     var prima: ByteArray? = null
                     fun apri(cx: Int, cy: Int) {
@@ -2795,3 +2802,27 @@ class AppPpSuTest : EtereHarness() {
     }
 }
 
+
+/** Mossa fuori dalla lotta dalla scheda del Pokémon (D-125): START → POKéMON → Pikachu → ▶TAGLIO davanti all'albero. */
+class AppTaglioTest : AppScreensHarness() {
+    @Test fun taglioDallaScheda() {
+        val s = start(auto = "giallo.state.taglio") ?: return assumeTrue(false)
+        pump(1500)
+        assertTrue(s.loadSlot(SaveSlot.AUTO))
+        assertTrue("in partita", waitFor(20_000) { s.latestSnapshot.get().freeRoam })
+        pump(1000)
+        val (_, ax, ay) = s.positionForTest()
+        assertFalse("l'albero c'è", s.mapGridForTest()!!.isPassable(ax, ay - 1))
+        tapStart(); shot("taglio-1-start")
+        tapTile(4f, 30f); shot("taglio-2-squadra")
+        tapTile(4f, 10f); shot("taglio-3-scheda")
+        val k = s.latestSnapshot.get().party[0].moves.indexOfFirst { it.id == 0x0F }   // riga di TAGLIO
+        assertTrue("Pikachu sa TAGLIO", k >= 0)
+        tapTile(4f, 26f + 2 * k)
+        assertTrue("testo del gioco nel riquadro dell'app", waitFor(20_000) { s.dialogStrip != null })
+        shot("taglio-4-testo")
+        press(s, NativeCore.KEY_A)
+        assertTrue("albero tagliato", waitFor(20_000) { s.mapGridForTest()?.isPassable(ax, ay - 1) == true })
+        shot("taglio-5-dopo")
+    }
+}

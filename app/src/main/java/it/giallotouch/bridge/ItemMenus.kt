@@ -101,7 +101,8 @@ object ItemMenus {
         }
         // Sottomenu del Pokémon fuori dalla lotta (D-057): [mosse da usare fuori], STAT., ORDINA, ESCI; X = 0x0C,
         // tasti 0x03, cursore ▶ in (12, Y + 2c). value = numero dell'ultima voce (ORDINA = value − 1).
-        if (topX == 0x0C && watched == 0x03 && maxItem in 2..6 && t(11, topY - 1) == 0x79) {
+        // Con una mossa da usare (TAGLIO…) il riquadro comincia due righe sopra la prima voce (D-125).
+        if (topX == 0x0C && watched == 0x03 && maxItem in 2..6 && (t(11, topY - 1) == 0x79 || (topY >= 2 && t(11, topY - 2) == 0x79))) {
             (0..maxItem).firstOrNull { topY + 2 * it < 18 && t(12, topY + 2 * it) == CURSOR }?.let { return Screen(Kind.PARTY_SUB, cursor = it, value = maxItem) }
         }
         // Menu squadra "su chi usarlo?": Y = 1, X = 0, tasti 0x03, cursore ▶ in (0, 1 + 2i) (come in lotta).
@@ -164,6 +165,12 @@ sealed interface ItemAction {
 
     /** Squadra (D-057): scambia il Pokémon in posizione [slot] con quello in posizione [to] (menu POKéMON → ORDINA). */
     data class PartySwap(override val slot: Int, val to: Int) : ItemAction { override val name = "" }
+
+    /**
+     * Mossa fuori dalla lotta (D-125): menu POKéMON → Pokémon [slot] → voce [index] del sottomenu (le mosse da usare
+     * fuori dalla lotta sono le prime voci, nell'ordine delle mosse). Il resto (testo, animazione, mappa di VOLO) è del gioco.
+     */
+    data class FieldMove(override val slot: Int, val index: Int) : ItemAction { override val name = "" }
 
     /** Sposta lo strumento [slot] al posto [to], come nel gioco: SELECT sul primo, SELECT sul secondo (scambio). */
     data class Swap(override val slot: Int, override val name: String, val to: Int) : ItemAction
@@ -376,7 +383,7 @@ class ItemActionExecutor(private val timeoutFrames: Int = 60 * 30) {
     }
 
     private fun decide(a: ItemAction, s: ItemMenus.Screen, freeRoam: Boolean): Int = if (a is ItemAction.ShopBuy || a is ItemAction.ShopSell) decideShop(a, s) else if (a is ItemAction.PcWithdraw || a is ItemAction.PcDeposit || a is ItemAction.PcToss) decidePc(a, s) else if (a is ItemAction.BoxWithdraw || a is ItemAction.BoxDeposit || a is ItemAction.BoxRelease || a is ItemAction.BoxChange) decideBox(a, s) else if (a is ItemAction.PcChoose) decidePcChoice(a, s, freeRoam) else when (s.kind) {
-        ItemMenus.Kind.START_MENU -> if (a is ItemAction.PartySwap) when {
+        ItemMenus.Kind.START_MENU -> if (a is ItemAction.PartySwap || a is ItemAction.FieldMove) when {
             tossed -> Keys.B
             s.value < 1 -> 0
             s.cursor < s.value - 1 -> Keys.DOWN
@@ -411,13 +418,22 @@ class ItemActionExecutor(private val timeoutFrames: Int = 60 * 30) {
                 else -> { if (a is ItemAction.Use) { if (a.target == null) useChosen = true else awaitingTarget = true }; Keys.A }
             }
         }
-        ItemMenus.Kind.PARTY_SUB -> if (a is ItemAction.PartySwap && !firstSelected) when {
+        ItemMenus.Kind.PARTY_SUB -> if (a is ItemAction.FieldMove) when {
+            s.cursor < a.index -> Keys.DOWN
+            s.cursor > a.index -> Keys.UP
+            else -> { useChosen = true; Keys.A }
+        } else if (a is ItemAction.PartySwap && !firstSelected) when {
             s.cursor < s.value - 1 -> Keys.DOWN
             s.cursor > s.value - 1 -> Keys.UP
             else -> { firstSelected = true; Keys.A }    // ORDINA
         } else Keys.B
         ItemMenus.Kind.PC_MENU, ItemMenus.Kind.SHOP_MENU, ItemMenus.Kind.SHOP_QTY, ItemMenus.Kind.BOX_MENU, ItemMenus.Kind.BOX_SUB, ItemMenus.Kind.BOX_LIST, ItemMenus.Kind.PC_CHOICE -> 0
-        ItemMenus.Kind.PARTY -> if (a is ItemAction.PartySwap) when {
+        ItemMenus.Kind.PARTY -> if (a is ItemAction.FieldMove) when {
+            firstSelected -> 0
+            s.cursor < a.slot -> Keys.DOWN
+            s.cursor > a.slot -> Keys.UP
+            else -> { firstSelected = true; Keys.A }    // apre il sottomenu del Pokémon
+        } else if (a is ItemAction.PartySwap) when {
             tossed -> Keys.B
             !firstSelected && s.cursor < a.slot -> Keys.DOWN
             !firstSelected && s.cursor > a.slot -> Keys.UP

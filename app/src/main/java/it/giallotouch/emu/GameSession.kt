@@ -77,6 +77,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
     @Volatile var onWarp = false
     /** Pulsante START visibile in questo fotogramma (D-098). */
     @Volatile var startOk = false
+    private var dlgDbg = ""
     private var startAfterDialog = 0
     private var startMapId = -1
     private var startOnWarp = false
@@ -646,6 +647,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
 
     /** Usa/Getta uno strumento passando dal menu originale STRUMENTI (menu Borsa nativo). */
     private val itemExecutor = ItemActionExecutor()
+    val itemExecutorBusyForTest: Boolean get() = itemExecutor.busy
     @Volatile var itemBusy = false
         private set
     /** Esito dell'ultima azione: null mentre lavora, true se completata. */
@@ -679,6 +681,9 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
         tasks.add(Runnable { walker.cancel(); itemExecutor.start(action); currentItemAction = action })
     }
     private var currentItemAction: ItemAction? = null
+    val itemTrace = StringBuilder()
+    /** Dopo una mossa fuori lotta: fotogrammi in cui il testo del gioco sulla mappa può liberare l'immagine (D-125). */
+    private var fieldMoveEnd = 0
 
     /** SQUADRA e BORSA in lotta dalle liste dell'app (D-050): l'esecutore guida i menu del gioco senza mostrarli. */
     private val battleExecutor = BattleActionExecutor()
@@ -748,11 +753,14 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
         val scroll = NativeCore.nativeReadMemory(handle, MemoryMapIt.LIST_SCROLL_OFFSET)
         val freeRoam = NativeCore.nativeReadMemory(handle, MemoryMapIt.JOY_IGNORE) == 0 && FreeRoam.screenIsMap(tileMap)
         val observation = menuVars.contentHashCode() * 31 + tileMap.contentHashCode()
-        val keys = itemExecutor.step(ItemMenus.read(menuVars, tileMap, scroll), freeRoam, observation)
+        val scr = ItemMenus.read(menuVars, tileMap, scroll)
+        val keys = itemExecutor.step(scr, freeRoam, observation)
+        if (debugPeople && keys != 0) itemTrace.append("${scr.kind}:${scr.cursor}/${scr.value}${if (freeRoam) "L" else ""}>$keys ")
         if (!itemExecutor.busy) {
             itemResult = itemExecutor.result == ItemActionExecutor.Result.DONE
             itemBusy = false
             if (currentItemAction is ItemAction.OpenTrainer && itemResult == true) trainerOpening = 120
+            if (currentItemAction is ItemAction.FieldMove) fieldMoveEnd = 60 * 10
             // Usato su un Pokémon: dopo il messaggio del gioco ("…recupera 20 PS") si richiudono i menu vecchi (D-051).
             if ((currentItemAction as? ItemAction.Use)?.target != null && itemResult == true) { pendingClose = true; pendingCloseFrames = 60 * 60; pendingFree = 0 }
             currentItemAction = null
@@ -1210,7 +1218,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                     debugFrameInfo = "al=${(0..5).joinToString(",") { NativeCore.nativeEvDebug(handle, it).toString() }} start=$startOk sc=%d,%d wy=%d wx=%d lcdc=%02x joy=%02x pos=%d,%d,%d warp=%s".format(NativeCore.nativeReadMemory(handle, 0xFF43), NativeCore.nativeReadMemory(handle, 0xFF42), NativeCore.nativeReadMemory(handle, 0xFF4A), NativeCore.nativeReadMemory(handle, 0xFF4B), NativeCore.nativeReadMemory(handle, 0xFF40),NativeCore.nativeReadMemory(handle, MemoryMapIt.JOY_IGNORE),
                         NativeCore.nativeReadMemory(handle, MemoryMapIt.CUR_MAP), px, py, onWarp) +
                         // persone (prove, D-118): sprite:stato:x:y:punti, con l'altezza della vista estesa e la riga dell'inquadratura
-                        (if (!debugPeople) "" else " ext=${latestExtended.get().height} pt=${NativeCore.nativeEvDebug(handle, 7)} pp=" + if (NativeCore.nativeEvDebug(handle, 6) == 0) "-" else
+                        (if (!debugPeople) "" else " $dlgDbg ext=${latestExtended.get().height} pt=${NativeCore.nativeEvDebug(handle, 7)} pp=" + if (NativeCore.nativeEvDebug(handle, 6) == 0) "-" else
                             (1 until 15).filter { NativeCore.nativeEvDebug(handle, 100 + it * 4) > 0 }.joinToString(";") { sl ->
                                 (0 until 4).joinToString(":", "$sl:") { NativeCore.nativeEvDebug(handle, 100 + sl * 4 + it).toString() } })
                 }
@@ -1299,9 +1307,17 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                 cardOpeningActive = cardOpening > 0
                 menusClosing = closingFrames > 0 || cardClosing > 0 || pendingClose
                 if (itemHold) {
-                    itemHoldCalm = if (!itemExecutor.busy && !pendingClose && closingFrames == 0 && mapNow) itemHoldCalm + 1 else 0
+                    // Mossa fuori lotta (D-125): il gioco chiude i menu da solo e scrive sulla mappa ("PIKACHU TAGLIA tutto!")
+                    // aspettando A; anche quel testo sulla mappa libera l'immagine, se no restava ferma quella di prima.
+                    // (non il riquadro "Scegli un POKéMON." della squadra, che resta nelle caselle per qualche fotogramma)
+                    val fieldText = fieldMoveEnd > 0 && textAtBottom(frameTiles) && latestExtended.get().active && extendedIsMap &&
+                        (frameTiles[1 * 20 + 4].toInt() and 0xFF) != 0x71 && (frameTiles[12 * 20 + 11].toInt() and 0xFF) != 0x7C
+                    // Prima del testo il gioco sbianca lo schermo e ridisegna la mappa senza persone: si resta sull'immagine di prima.
+                    itemHoldCalm = if (!itemExecutor.busy && closingFrames == 0 && (fieldText || (fieldMoveEnd == 0 && !pendingClose && mapNow))) itemHoldCalm + 1 else 0
+                    if (fieldText && itemHoldCalm >= 2) itemHold = false
                     if (itemHoldCalm >= 8 || trainerCardShown) itemHold = false
                 }
+                if (fieldMoveEnd > 0) fieldMoveEnd = if (!itemHold) 0 else fieldMoveEnd - 1
                 holdImage = cardClosing > 0 || cardOpening > 0 || itemHold
                 // Scheda già vista: compare subito quella memorizzata mentre il gioco carica la vera (D-068).
                 instantCard = cardOpening > 0 && cardCache != null
@@ -1371,7 +1387,9 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                 if (dialog && !(boxBorderDrawn(back) && boxSidesDrawn(back))) dialog = false
                 // Fine dialogo: le caselle non hanno più il riquadro ma l'immagine sì (arriva dopo) per un fotogramma,
                 // e il dialogo compariva in basso (D-092). Finché il riquadro è ancora disegnato si continua a spostarlo.
-                if (!dialog && dialogWas && dialogEnd < 3 && !itemExecutor.busy && !battleSplit && !inBattleRaw && frameMask.ready) {
+                // Dopo TAGLIO (D-124) il gioco toglie il riquadro dalle caselle ma lo lascia sullo schermo ~20 fotogrammi
+                // (l'albero sparisce sotto): con il limite di 3 il riquadro saltava in alto e in basso a ogni fotogramma.
+                if (!dialog && dialogWas && dialogEnd < 60 && !itemExecutor.busy && !battleSplit && !inBattleRaw && (frameMask.ready || (extendedActive && extendedIsMap))) {
                     if (boxBorderDrawn(back) && boxSidesDrawn(back)) { dialog = true; dialogEnd++ }
                 }
                 // Inizio dialogo (D-108): a volte l'immagine ha già il riquadro e le caselle non ancora; prima per un
@@ -1384,6 +1402,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                     if (!frameMask.ready) mapUnderDialog = true
                 }
                 if (dialog && dialogEnd == 0) dialogWas = true else if (!dialog) { dialogWas = false; dialogEnd = 0 }
+                if (debugPeople) dlgDbg = "dab=${if (dialogAtBottom(frameTiles)) 1 else 0} fm=${if (frameMask.ready) 1 else 0} bb=${if (boxBorderDrawn(back)) 1 else 0} bs=${if (boxSidesDrawn(back)) 1 else 0} bi=${if (boxInnerClean(back)) 1 else 0} em=${if (extendedActive && extendedIsMap) 1 else 0} d=${if (dialog) 1 else 0}"
                 if (holdBattleEnd) {
                     // dialogo di prima (vedi D-089)
                 } else if (dialog) {
