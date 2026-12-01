@@ -29,6 +29,7 @@ class MapGrid(
     fun inside(x: Int, y: Int) = x in 0 until width && y in 0 until height
     fun isPassable(x: Int, y: Int) = inside(x, y) && passable[y * width + x]
     fun isFree(x: Int, y: Int) = isPassable(x, y) && (x to y) !in people
+    fun tileAt(x: Int, y: Int) = if (inside(x, y)) tiles[y * width + x] else -1
     private fun isCounter(x: Int, y: Int) = inside(x, y) && tiles[y * width + x] in talkingOver
 
     /** Persona, oggetto a terra (sprite), cartello o bancone: toccarlo porta lì e fa parlare/esaminare. */
