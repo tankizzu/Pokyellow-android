@@ -2214,6 +2214,10 @@ class ZzGlitchTest : AppScreensHarness() {
                     dbg("persone " + (1 until 16).filter { (d1[it * 16].toInt() and 0xFF) != 0 }
                         .map { "$it@(${(d2[it * 16 + 5].toInt() and 0xFF) - 4},${(d2[it * 16 + 4].toInt() and 0xFF) - 4})" }) }
                 "w" -> step(a[1].toInt())
+                "W" -> { val g = s.mapGridForTest(); val (_, px, py) = pos()   // scala/porta raggiungibile verso il luogo a[1]
+                    val cand = s.warpsForTest().filter { it.third == a[1].toInt() }.map { it.second to it.first }
+                        .mapNotNull { w -> g?.path(px, py, setOf(w))?.let { w to it.size } }.minByOrNull { it.second }
+                    if (cand == null) dbg("nessuna scala raggiungibile verso ${a[1]}") else { vai(cand.first.first, cand.first.second); step(60) } }
                 "T" -> { if (a[1] == "start") tapTile(10f, rows() - 2f) else tapTile(a[1].toFloat(), a[2].toFloat()); step(40) }   // tocco sullo schermo dell'app
                 "c" -> { s.itemAction(it.giallotouch.bridge.ItemAction.FieldMove(a[1].toInt(), a[2].toInt())); var k = 0   // mossa fuori lotta dall'app (D-125)
                     while (k++ < 600 && (s.itemExecutorBusyForTest || k < 10)) step(4)
