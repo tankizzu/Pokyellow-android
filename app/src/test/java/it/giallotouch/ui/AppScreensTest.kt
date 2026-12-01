@@ -2214,6 +2214,16 @@ class ZzGlitchTest : AppScreensHarness() {
                     dbg("persone " + (1 until 16).filter { (d1[it * 16].toInt() and 0xFF) != 0 }
                         .map { "$it@(${(d2[it * 16 + 5].toInt() and 0xFF) - 4},${(d2[it * 16 + 4].toInt() and 0xFF) - 4})" }) }
                 "w" -> step(a[1].toInt())
+                "K" -> for (ch in a[1]) {   // passi uno per uno; dopo ognuno si aspetta che la posizione resti ferma (frecce che spingono)
+                    val p0 = pos()
+                    s.setKeys(tasto(ch.toString())); step(8); s.setKeys(0)
+                    var wt = 0; while (pos() == p0 && wt++ < 14) step(2)
+                    if (pos() == p0) { s.setKeys(tasto(ch.toString())); step(8); s.setKeys(0) }   // il primo tocco ha solo girato il personaggio
+                    var last = pos(); var still = 0; var n = 0
+                    while (still < 24 && n++ < 400) { step(2); val p = pos(); if (p == last) still += 2 else { still = 0; last = p }
+                        if (snap().inBattle) { lotta(); testi() } else if (!snap().freeRoam && n % 8 == 0) testi() }
+                    dbg("K $ch -> ${pos()}") }
+                "Z" -> { val g = s.mapGridForTest(); if (g != null) { dbg("set ${g.tileset}"); for (y in 0 until g.height) dbg("%2d ".format(y) + (0 until g.width).joinToString(" ") { x -> "%02x".format(g.tileAt(x, y) and 0xFF) }) } }   // codici dei tile
                 "W" -> { val g = s.mapGridForTest(); val (_, px, py) = pos()   // scala/porta raggiungibile verso il luogo a[1]
                     val cand = s.warpsForTest().filter { it.third == a[1].toInt() }.map { it.second to it.first }
                         .mapNotNull { w -> g?.path(px, py, setOf(w))?.let { w to it.size } }.minByOrNull { it.second }
