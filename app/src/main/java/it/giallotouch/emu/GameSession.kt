@@ -82,6 +82,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
     private var dialogConfirmed = false
     private var guessRun = 0
     private var guessBlocked = false
+    @Volatile var unknownMenu = false
     /** Disegno dell'angolo in alto a sinistra del riquadro vero (righe 96–103, colonne 0–15: scuro/chiaro), preso dal primo dialogo. */
     private var boxCornerRef: LongArray? = null
     private fun boxCorner(px: IntArray): LongArray {
@@ -1382,9 +1383,15 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                 val yn = ynNow ?: lastYn?.takeIf { ynBoxStill || ynGone <= 2 }
                 // Mentre l'app guida i menu del gioco le sue domande ("Su quale POKéMON…?") non si mostrano (D-071).
                 // solo la richiesta "Scegli un POKéMON." (Sc… in (1,14)): il messaggio della mossa resta visibile
+                // Menu del gioco col cursore ▶ che l'app non sostituisce (piani dell'ascensore, D-129): si mostra l'immagine del
+                // gioco così com'è (menu e testo al loro posto, senza vista estesa), altrimenti la mappa ridisegnata lo copriva.
+                unknownMenu = !inBattleRaw && frameTiles.any { (it.toInt() and 0xFF) == 0xED } && frameMenu.kind == MenuKind.NONE &&
+                    (itemKind == ItemMenus.Kind.OTHER || itemKind == ItemMenus.Kind.TEXT_BOX || itemKind == ItemMenus.Kind.ITEM_LIST)
+                unknownMenu = unknownMenu && !itemExecutor.busy && !hidingOldMenus() && nameList == null && pcChoice.isEmpty() &&
+                    !shopMenuShown && !pcMenuShown && !boxMenuShown && !trainerCardShown && mainMenuItems == 0 && !namingShown
                 val partyAfterField = (fieldMoveEnd > 0 || closingFrames > 0) && (frameTiles[1 * 20 + 4].toInt() and 0xFF) == 0x71 &&
                     (frameTiles[14 * 20 + 1].toInt() and 0xFF) == 0x92 && (frameTiles[14 * 20 + 2].toInt() and 0xFF) == 0xA2
-                var dialog = !itemExecutor.busy && !battleSplit && !trainerCardShown && !namingShown && mainMenuItems == 0 &&
+                var dialog = !unknownMenu && !itemExecutor.busy && !battleSplit && !trainerCardShown && !namingShown && mainMenuItems == 0 &&
                     NativeCore.nativeReadMemory(handle, MemoryMapIt.IS_IN_BATTLE) == 0 && dialogAtBottom(frameTiles) &&
                     // dopo una mossa fuori lotta non usabile, "Scegli un POKéMON." del menu del gioco che l'app richiude (D-125)
                     !partyAfterField
@@ -1399,7 +1406,10 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                 // si butta, e sotto il dialogo si disegna la mappa vera del luogo (vista estesa), senza immagine di prima.
                 val mapIdNow = NativeCore.nativeReadMemory(handle, MemoryMapIt.CUR_MAP)
                 if (mapIdNow != maskMapId) { frameMask.reset(); maskMapId = mapIdNow }
-                var mapUnderDialog = dialog && !frameMask.ready && extendedActive && extendedIsMap && !inBattleRaw
+                // 984 (D-129): sotto il dialogo si ridisegna sempre la mappa quando c'è la vista estesa; l'immagine "di prima"
+                // poteva essere stata presa a metà d'un passo (schermo che scorre) e la parte sotto il riquadro finiva 10 pixel
+                // più in là (casa di Bill, Market).
+                var mapUnderDialog = dialog && extendedActive && extendedIsMap && !inBattleRaw
                 if (dialog && !frameMask.ready && !plainBackground && !mapUnderDialog) dialog = false
                 // Il riquadro deve essere già disegnato nell'immagine (bordo superiore scuro alla riga 96-103): nei primi
                 // fotogrammi la mappa delle caselle lo ha già ma l'immagine no, e si spostava un pezzo di mappa (D-086).
@@ -1411,7 +1421,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                 // e il dialogo compariva in basso (D-092). Finché il riquadro è ancora disegnato si continua a spostarlo.
                 // Dopo TAGLIO (D-124) il gioco toglie il riquadro dalle caselle ma lo lascia sullo schermo ~20 fotogrammi
                 // (l'albero sparisce sotto): con il limite di 3 il riquadro saltava in alto e in basso a ogni fotogramma.
-                if (!dialog && dialogWas && dialogConfirmed && dialogEnd < 60 && !partyAfterField && !itemExecutor.busy && !battleSplit && !inBattleRaw && (frameMask.ready || (extendedActive && extendedIsMap))) {
+                if (!dialog && !unknownMenu && dialogWas && dialogConfirmed && dialogEnd < 60 && !partyAfterField && !itemExecutor.busy && !battleSplit && !inBattleRaw && (frameMask.ready || (extendedActive && extendedIsMap))) {
                     if (boxBorderDrawn(back) && boxSidesDrawn(back)) { dialog = true; dialogEnd++ }
                 }
                 // Inizio dialogo (D-108): a volte l'immagine ha già il riquadro e le caselle non ancora; prima per un
@@ -1420,7 +1430,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                 // Mai durante la dissolvenza d'una porta (D-113): al cancello della Strada 2 la terra sbiadita sembrava un riquadro.
                 // Sulla Strada 8 (D-127) un pezzo di mappa (tetto bianco tra bordi scuri) sembrava un riquadro e saliva in alto per
                 // un secondo e mezzo: l'immagine da sola vale al massimo 4 fotogrammi, poi serve la conferma delle caselle.
-                if (!dialog && (!dialogWas || !dialogConfirmed) && guessRun < 4 && !guessBlocked && boxCornerRef?.contentEquals(boxCorner(back)) == true && !doorPending && !partyAfterField && !itemExecutor.busy && !battleSplit && !inBattleRaw && (frameMask.ready || (extendedActive && extendedIsMap)) && mainMenuItems == 0 &&
+                if (!dialog && !unknownMenu && (!dialogWas || !dialogConfirmed) && guessRun < 4 && !guessBlocked && boxCornerRef?.contentEquals(boxCorner(back)) == true && !doorPending && !partyAfterField && !itemExecutor.busy && !battleSplit && !inBattleRaw && (frameMask.ready || (extendedActive && extendedIsMap)) && mainMenuItems == 0 &&
                     !namingShown && !trainerCardShown && yn == null && nameList == null && boxBorderDrawn(back) && boxInnerClean(back) && boxEdgesDark(back) && boxSidesDrawn(back)) {
                     dialog = true
                     if (!frameMask.ready) mapUnderDialog = true
@@ -1514,6 +1524,8 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                     if (shopMenuShown && frameMask.ready) { add(BoxMask.Box(0, 0, 10, 6)); add(BoxMask.Box(11, 0, 19, 2)) }
                     if (dialog && !(mapUnderDialog && dialog)) add(if (frameMask.ready) BoxMask.Box(0, 12, 19, 17) else BoxMask.Box(0, 12, 19, 17, fill = back[0]))
                 }
+                if (debugPeople) dlgDbg += " um=${if (unknownMenu) 1 else 0} fk=${frameMenu.kind} ik=${ItemMenus.read(frameVars, frameTiles, 0).kind} ed=${frameTiles.count { (it.toInt() and 0xFF) == 0xED }}"
+                if (debugPeople) dlgDbg += " bx=" + boxes.joinToString("|") { "${it.x0},${it.y0},${it.x1},${it.y1}" } + " hold=${if (holdImage) 1 else 0} mfr=${if (mapUnderDialog && dialog) 96 else 1000}"
                 frameMask.apply(back, NativeCore.HEIGHT, 0, boxes, boxesOnScreen = onScreen || holdImage)
                 if (holdImage) {
                     System.arraycopy(if (instantCard) cardCache!! else savedMap, 0, back, 0, back.size)
@@ -1536,7 +1548,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                     val rendered = NativeCore.nativeRenderExtended(handle, extBack.pixels, eh, extendedFrameTop)
                     // Lotta già in corso con la disposizione della lotta (D-107): niente mappa estesa intorno (nella cattura
                     // di Pikachu lo sfondo del gioco resta la mappa e la scena compariva dentro la mappa).
-                    val active = rendered != 0 && !(inBattleRaw && battleSplit)
+                    val active = rendered != 0 && !(inBattleRaw && battleSplit) && !unknownMenu
                     extendedIsMap = rendered == 1
                     // Cambio di luogo: per qualche fotogramma la mappa nuova non si allinea ancora; si tiene l'ultima
                     // immagine buona invece di mostrare il riempimento (rettangolo di colore, D-067).
@@ -1552,7 +1564,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                         while (j < fr.size) { val r = top0 + j / NativeCore.WIDTH; if (r < eh) colorMap[fr[j]] = extBack.pixels[r * NativeCore.WIDTH + j % NativeCore.WIDTH]; j += 7 }
                     }
                     val battleLayoutOn = inBattleRaw && battleSplit   // scena di lotta già disposta: non è un lampo né una tendina (D-107)
-                    if (!active && !battleLayoutOn && wipeOn && lastMapH == eh && remappable(latestFrame.get())) {
+                    if (!active && !unknownMenu && !battleLayoutOn && wipeOn && lastMapH == eh && remappable(latestFrame.get())) {
                         // Lampo prima della lotta coi colori originali del luogo (D-083): immagine del gioco coi colori ricolorati.
                         System.arraycopy(lastMapExt, 0, extBack.pixels, 0, minOf(lastMapExt.size, extBack.pixels.size))
                         val fr = latestFrame.get(); val top0 = lastMapTop.coerceAtLeast(0)
@@ -1563,7 +1575,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                         extBack.height = eh; extBack.active = true; extendedActive = true
                         extBack = latestExtended.getAndSet(extBack)
                     } else
-                    if (!active && !battleLayoutOn && inBattleRaw && wipeOn && lastMapH == eh && wipeTiles(latestFrame.get()) >= wipeDark - 8 && wipeDark < 20 * 18) {
+                    if (!active && !unknownMenu && !battleLayoutOn && inBattleRaw && wipeOn && lastMapH == eh && wipeTiles(latestFrame.get()) >= wipeDark - 8 && wipeDark < 20 * 18) {
                         // Tendina (D-083): il gioco non è più riconosciuto come mappa (quasi tutto nero) e si vedrebbero i
                         // colori originali; si usa l'ultima immagine della mappa coperta dalle caselle nere della tendina.
                         wipeDark = maxOf(wipeDark, wipeTiles(latestFrame.get()))
@@ -1574,7 +1586,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                         extendWipe(latestFrame.get(), extBack.pixels, eh, top)
                         extBack.height = eh; extBack.active = true; extendedActive = true
                         extBack = latestExtended.getAndSet(extBack)
-                    } else if (!active && extHold > 0 && !inBattleRaw && !trainerCardShown && mainMenuItems == 0) {
+                    } else if (!active && extHold > 0 && !unknownMenu && !inBattleRaw && !trainerCardShown && mainMenuItems == 0) {
                         if (!active && inBattleRaw) wipeOn = false
                         extHold--
                     } else {

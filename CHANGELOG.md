@@ -3,6 +3,9 @@
 ## 2026-12-01 – Erika e il covo del Team Rocket (D-128)
 - Toccando per camminare sui pavimenti con le frecce (covo del Team Rocket) il percorso sa dove porta ogni freccia
   (tabella del gioco nella ROM) e si ricalcola dopo ogni spinta (D-128).
+- Menu del gioco che l'app non sostituisce (piani dell'ascensore): si vede l'immagine del gioco col menu, non più la
+  mappa sopra il menu (D-129).
+- Corretto 984: durante un dialogo la parte della stanza sotto il riquadro non è più spostata di 10 pixel (D-129).
 - Prove: palestra di Erika (alberi da tagliare, medaglia), Casinò, covo del Team Rocket fino a Giovanni (Spettrosonda).
 
 ## 2026-11-30 – TAGLIO dall'app, sporgenze, Azzurropoli (D-124..D-127), 0.15.3
