@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-01 – Erika e il covo del Team Rocket (D-128)
+- Toccando per camminare sui pavimenti con le frecce (covo del Team Rocket) il percorso sa dove porta ogni freccia
+  (tabella del gioco nella ROM) e si ricalcola dopo ogni spinta (D-128).
+- Prove: palestra di Erika (alberi da tagliare, medaglia), Casinò, covo del Team Rocket fino a Giovanni (Spettrosonda).
+
 ## 2026-11-30 – TAGLIO dall'app, sporgenze, Azzurropoli (D-124..D-127), 0.15.3
 - Nella scheda del Pokémon le mosse da usare fuori dalla lotta (TAGLIO, SURF, FORZA, FLASH…) hanno ▶: un tocco le usa,
   l'app passa da sola per i menu del gioco e si vede subito il testo "PIKACHU TAGLIA tutto!".
