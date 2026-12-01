@@ -21,7 +21,7 @@ class MapGrid(
     private val tiles: IntArray = IntArray(width * height),
     private val talkingOver: Set<Int> = emptySet(),
     val signs: Set<Pair<Int, Int>> = emptySet(),
-    private val tileset: Int = -1,
+    val tileset: Int = -1,
     /** Porte e scale (x, y): il percorso non ci passa sopra, tranne quando sono l'arrivo (D-123). */
     val warps: Set<Pair<Int, Int>> = emptySet(),
 ) {
