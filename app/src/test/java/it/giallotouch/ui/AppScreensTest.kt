@@ -2218,7 +2218,9 @@ class ZzGlitchTest : AppScreensHarness() {
                     val p0 = pos()
                     s.setKeys(tasto(ch.toString())); step(8); s.setKeys(0)
                     var wt = 0; while (pos() == p0 && wt++ < 14) step(2)
-                    if (pos() == p0) { s.setKeys(tasto(ch.toString())); step(8); s.setKeys(0) }   // il primo tocco ha solo girato il personaggio
+                    var tries = 0
+                    while (pos() == p0 && tries++ < 3) {   // il primo tocco ha solo girato il personaggio (o il gioco non ascoltava ancora)
+                        s.setKeys(tasto(ch.toString())); step(8); s.setKeys(0); wt = 0; while (pos() == p0 && wt++ < 14) step(2) }
                     var last = pos(); var still = 0; var n = 0
                     while (still < 24 && n++ < 400) { step(2); val p = pos(); if (p == last) still += 2 else { still = 0; last = p }
                         if (snap().inBattle) { lotta(); testi() } else if (!snap().freeRoam && n % 8 == 0) testi() }
