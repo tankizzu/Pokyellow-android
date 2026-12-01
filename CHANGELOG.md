@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## 2026-12-01 – Erika e il covo del Team Rocket (D-128)
+## 2026-12-01 – Erika, covo del Team Rocket, 984 risolto (D-128, D-129), 0.15.4
 - Toccando per camminare sui pavimenti con le frecce (covo del Team Rocket) il percorso sa dove porta ogni freccia
   (tabella del gioco nella ROM) e si ricalcola dopo ogni spinta (D-128).
 - Menu del gioco che l'app non sostituisce (piani dell'ascensore): si vede l'immagine del gioco col menu, non più la
