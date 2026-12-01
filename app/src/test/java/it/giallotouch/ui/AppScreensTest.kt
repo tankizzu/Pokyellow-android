@@ -2214,6 +2214,7 @@ class ZzGlitchTest : AppScreensHarness() {
                     dbg("persone " + (1 until 16).filter { (d1[it * 16].toInt() and 0xFF) != 0 }
                         .map { "$it@(${(d2[it * 16 + 5].toInt() and 0xFF) - 4},${(d2[it * 16 + 4].toInt() and 0xFF) - 4})" }) }
                 "w" -> step(a[1].toInt())
+                "L" -> { var k = 0; while (k++ < 60 && !snap().inBattle) { testi(); step(10) }; if (snap().inBattle) lotta(); testi() }   // lotta già cominciata o che sta per cominciare
                 "K" -> for (ch in a[1]) {   // passi uno per uno; dopo ognuno si aspetta che la posizione resti ferma (frecce che spingono)
                     val p0 = pos(); var tries = 0
                     // si preme finché il personaggio si muove davvero (il primo tocco può solo girarlo o non essere preso)
