@@ -459,13 +459,6 @@ int ev_render(GB_gameboy_t *gb, const uint32_t *frame, uint32_t *out, int out_h,
 
     int scy = rd(gb, 0xFF42), scx = rd(gb, 0xFF43);
     int bg_map = (lcdc & 0x08) ? 0x1C00 : 0x1800;
-    /* Finestra a tutto schermo (menu e dialoghi, WY = 0, WX ≤ 7): lo schermo mostra la finestra, che non scorre.
-     * L'allineamento va fatto su quella (D-129): con lo scorrimento dello sfondo l'immagine finiva qualche casella più in
-     * su o più in là (menu dell'ascensore del covo, casa di Bill 984). */
-    if ((lcdc & 0x20) && rd(gb, 0xFF4A) == 0 && rd(gb, 0xFF4B) <= 7) {
-        bg_map = (lcdc & 0x40) ? 0x1C00 : 0x1800;
-        scx = 0; scy = 0;
-    }
 
     /* 2. Allineamento: confronto dello sfondo visibile (20×18 tile) con la mappa intorno al giocatore. */
     int est_tx = rd(gb, X_COORD) * 2 + 12 - 8;
