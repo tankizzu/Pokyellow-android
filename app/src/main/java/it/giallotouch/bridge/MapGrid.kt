@@ -24,6 +24,8 @@ class MapGrid(
     val tileset: Int = -1,
     /** Porte e scale (x, y): il percorso non ci passa sopra, tranne quando sono l'arrivo (D-123). */
     val warps: Set<Pair<Int, Int>> = emptySet(),
+    /** Frecce sul pavimento (D-128): passo con la freccia → dove il gioco porta il giocatore (tabella della ROM). */
+    val arrows: Map<Pair<Int, Int>, Pair<Int, Int>> = emptyMap(),
 ) {
 
     fun inside(x: Int, y: Int) = x in 0 until width && y in 0 until height
@@ -84,6 +86,13 @@ class MapGrid(
                 var next = cur.first + d.dx to cur.second + d.dy
                 var jump = false
                 if (ledgeJump(cur, d)) { next = cur.first + 2 * d.dx to cur.second + 2 * d.dy; jump = true }
+                // freccia: il gioco spinge fino all'arrivo della freccia; il percorso si ricalcola da dove si arriva davvero
+                val arrow = arrows[next]
+                if (arrow != null && (next.first to next.second) !in people) {
+                    if (arrow in seen || !inside(arrow.first, arrow.second)) continue
+                    seen += arrow; prev[arrow] = Triple(cur, d, false)
+                    if (arrow in goals) { next = arrow } else { queue.addLast(arrow); continue }
+                } else
                 if (next in seen || !isFree(next.first, next.second) || (!jump && stepBlocked(cur, next))) continue
                 // passando su una porta o una scala il gioco cambia luogo: solo se è lì che si vuole andare
                 if (next in warps && next !in goals) continue
@@ -178,7 +187,47 @@ class MapGrid(
             val warpData = read(WARPS, 1 + 4 * 32)
             val warpCount = (warpData[0].toInt() and 0xFF).coerceAtMost(32)
             val warps = (0 until warpCount).map { k -> (warpData[2 + 4 * k].toInt() and 0xFF) to (warpData[1 + 4 * k].toInt() and 0xFF) }.toSet()
-            return MapGrid(gw, gh, passable, people, tiles, talking, signs, tileset, warps)
+            val arrows = if (tileset == FACILITY) arrowTable(read(M.CUR_MAP, 1)[0].toInt() and 0xFF, tiles, gw, rom) else emptyMap()
+            return MapGrid(gw, gh, passable, people, tiles, talking, signs, tileset, warps, arrows)
+        }
+
+        private const val FACILITY = 22
+        private val ARROW_TILES = setOf(0x20, 0x21, 0x30)
+        private val arrowCache = HashMap<Int, Map<Pair<Int, Int>, Pair<Int, Int>>>()
+
+        /**
+         * Frecce del luogo (D-128): nella ROM c'è per ogni luogo con frecce una lista (riga, colonna, puntatore ai movimenti
+         * direzione/numero chiusi da 0xFF). La si cerca con le posizioni dei tile freccia della mappa; risultato in cache.
+         */
+        fun arrowTable(map: Int, tiles: IntArray, w: Int, rom: ByteArray): Map<Pair<Int, Int>, Pair<Int, Int>> {
+            arrowCache[map]?.let { return it }
+            val spots = tiles.indices.filter { tiles[it] in ARROW_TILES }.map { it % w to it / w }.toSet()
+            if (spots.isEmpty()) return emptyMap<Pair<Int, Int>, Pair<Int, Int>>().also { arrowCache[map] = it }
+            fun b(i: Int) = rom[i].toInt() and 0xFF
+            var found = -1
+            var off = 0
+            while (off + 4 < rom.size && found < 0) {
+                var i = off; var n = 0
+                while (i + 3 < rom.size && b(i) != 0xFF && (b(i + 1) to b(i)) in spots) { n++; i += 4 }
+                if (n == spots.size && i < rom.size && b(i) == 0xFF) found = off
+                off++
+            }
+            val out = HashMap<Pair<Int, Int>, Pair<Int, Int>>()
+            if (found >= 0) {
+                var i = found
+                while (b(i) != 0xFF) {
+                    val y = b(i); val x = b(i + 1); val ptr = (found / 0x4000) * 0x4000 + ((b(i + 2) or (b(i + 3) shl 8)) - 0x4000)
+                    var dx = 0; var dy = 0; var j = ptr
+                    while (j + 1 < rom.size && b(j) != 0xFF) {
+                        val c = b(j + 1)
+                        when (b(j)) { 0x10 -> dx += c; 0x20 -> dx -= c; 0x40 -> dy -= c; 0x80 -> dy += c }
+                        j += 2
+                    }
+                    out[x to y] = (x + dx) to (y + dy); i += 4
+                }
+            }
+            arrowCache[map] = out
+            return out
         }
 
         /** Sprite che il gioco ha nascosto (oggetti raccolti, persone non presenti): stessa regola del gioco. */

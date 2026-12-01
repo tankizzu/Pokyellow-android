@@ -56,4 +56,13 @@ class MapGridTest {
     fun sporgenza_soloNelSetEsterno() {
         assertNull(MapGrid(1, 3, booleanArrayOf(true, false, true), emptySet(), intArrayOf(0x2C, 0x37, 0x2C), tileset = 17).path(0, 0, setOf(0 to 2)))
     }
+
+    @Test
+    fun freccia_portaAllArrivo() {
+        // corridoio 5×1 tutto pavimento, freccia in (1,0) che porta in (4,0): da (0,0) a (4,0) basta un passo a destra
+        val g = MapGrid(5, 1, BooleanArray(5) { true }, emptySet(), IntArray(5), arrows = mapOf((1 to 0) to (4 to 0)))
+        assertEquals(listOf(MapGrid.Dir.RIGHT), g.path(0, 0, setOf(4 to 0)))
+        // (2,0), saltato dalla freccia, si raggiunge tornando indietro dall'arrivo
+        assertEquals(listOf(MapGrid.Dir.RIGHT, MapGrid.Dir.LEFT, MapGrid.Dir.LEFT), g.path(0, 0, setOf(2 to 0)))
+    }
 }
