@@ -2257,7 +2257,7 @@ class ZzGlitchTest : AppScreensHarness() {
                     val ws = s.warpsForTest().associateBy { it.second to it.first }
                     dbg("mappa $m a ($px,$py) porte ${ws.values}")
                     if (g != null) for (y in 0 until g.height) dbg("%2d ".format(y) + (0 until g.width).joinToString("") { x ->
-                        when { x == px && y == py -> "@"; (x to y) in g.people -> "P"; (x to y) in ws -> "W"; g.isPassable(x, y) -> "."; g.tileAt(x, y) == 0x3D -> "T"; else -> "#" } }) }
+                        when { x == px && y == py -> "@"; (x to y) in g.people -> "P"; (x to y) in ws -> "W"; g.isPassable(x, y) -> "."; g.tileAt(x, y) == 0x3D || g.tileAt(x, y) == 0x50 -> "T"; else -> "#" } }) }
                 "m" -> s.forceMapFromRow = a[1].toInt()
                 "a" -> { s.setKeys(NativeCore.KEY_A); step(4); s.setKeys(0); step(10) }
                 "x" -> { val e = s.latestExtended.get(); val f = s.latestFrame.get()
