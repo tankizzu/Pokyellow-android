@@ -2215,15 +2215,12 @@ class ZzGlitchTest : AppScreensHarness() {
                         .map { "$it@(${(d2[it * 16 + 5].toInt() and 0xFF) - 4},${(d2[it * 16 + 4].toInt() and 0xFF) - 4})" }) }
                 "w" -> step(a[1].toInt())
                 "K" -> for (ch in a[1]) {   // passi uno per uno; dopo ognuno si aspetta che la posizione resti ferma (frecce che spingono)
-                    val p0 = pos()
-                    s.setKeys(tasto(ch.toString())); step(8); s.setKeys(0)
-                    var wt = 0; while (pos() == p0 && wt++ < 14) step(2)
-                    var tries = 0
-                    while (pos() == p0 && tries++ < 3) {   // il primo tocco ha solo girato il personaggio (o il gioco non ascoltava ancora)
-                        s.setKeys(tasto(ch.toString())); step(8); s.setKeys(0); wt = 0; while (pos() == p0 && wt++ < 14) step(2) }
+                    val p0 = pos(); var tries = 0
+                    // si preme finché il personaggio si muove davvero (il primo tocco può solo girarlo o non essere preso)
+                    while (pos() == p0 && tries++ < 6) { s.setKeys(tasto(ch.toString())); step(10); s.setKeys(0); var wt = 0; while (pos() == p0 && wt++ < 12) step(2) }
                     var last = pos(); var still = 0; var n = 0
-                    while (still < 24 && n++ < 400) { step(2); val p = pos(); if (p == last) still += 2 else { still = 0; last = p }
-                        if (snap().inBattle) { lotta(); testi() } else if (!snap().freeRoam && n % 8 == 0) testi() }
+                    while (still < 30 && n++ < 400) { step(2); val p = pos(); if (p == last && snap().freeRoam) still += 2 else { still = 0; last = p }
+                        if (snap().inBattle) { lotta(); testi() } else if (!snap().freeRoam && n % 8 == 0 && s.memoryForTest(it.giallotouch.bridge.MemoryMapIt.JOY_IGNORE, 1)[0].toInt() == 0) testi() }
                     dbg("K $ch -> ${pos()}") }
                 "Z" -> { val g = s.mapGridForTest(); if (g != null) { dbg("set ${g.tileset}"); for (y in 0 until g.height) dbg("%2d ".format(y) + (0 until g.width).joinToString(" ") { x -> "%02x".format(g.tileAt(x, y) and 0xFF) }) } }   // codici dei tile
                 "W" -> { val g = s.mapGridForTest(); val (_, px, py) = pos()   // scala/porta raggiungibile verso il luogo a[1]
