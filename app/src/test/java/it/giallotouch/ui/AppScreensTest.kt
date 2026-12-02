@@ -2221,6 +2221,8 @@ class ZzGlitchTest : AppScreensHarness() {
                     dbg("persone " + (1 until 16).filter { (d1[it * 16].toInt() and 0xFF) != 0 }
                         .map { "$it@(${(d2[it * 16 + 5].toInt() and 0xFF) - 4},${(d2[it * 16 + 4].toInt() and 0xFF) - 4})" }) }
                 "w" -> step(a[1].toInt())
+                "I" -> { s.itemAction(it.giallotouch.bridge.ItemAction.Use(a[1].toInt(), "")); var k = 0   // usa lo strumento della borsa in posizione a[1] (dall'app)
+                    while (k++ < 600 && (s.itemExecutorBusyForTest || k < 10)) step(4); step(120); dbg("strumento usato, tasti ${s.itemTrace}") }
                 "L" -> { var k = 0; while (k++ < 60 && !snap().inBattle) { testi(); step(10) }; if (snap().inBattle) lotta(); testi() }   // lotta già cominciata o che sta per cominciare
                 "K" -> for (ch in a[1]) {   // passi uno per uno; dopo ognuno si aspetta che la posizione resti ferma (frecce che spingono)
                     val p0 = pos(); var tries = 0
