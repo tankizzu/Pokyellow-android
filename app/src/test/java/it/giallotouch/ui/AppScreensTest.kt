@@ -2166,7 +2166,11 @@ class ZzGlitchTest : AppScreensHarness() {
             fase("lotta"); var b = 0
             while ((snap().inBattle || !snap().freeRoam) && b++ < 800) {
                 if (snap().inBattle && s.battleMenuShown && !s.commandBusy) { s.writeMemoryForTest(it.giallotouch.bridge.MemoryMapIt.ENEMY_MON_HP, 0); s.writeMemoryForTest(it.giallotouch.bridge.MemoryMapIt.ENEMY_MON_HP + 1, 1) }
-                if (s.battleMenuShown && !s.commandBusy) { s.command(it.giallotouch.bridge.GameCommand.Fight(1)); step(30) }
+                if (s.battleMenuShown && !s.commandBusy) {
+                    // una mossa che fa danno (FULMINE, TUONOSHOCK, TUONO, ATTACCO RAPIDO, AZIONE): AZIONE non tocca gli Spettri
+                    val ids = s.memoryForTest(0xD177, 4).map { it.toInt() and 0xFF }
+                    val k = listOf(0x55, 0x54, 0x57, 0x62, 0x21).map { ids.indexOf(it) }.firstOrNull { it >= 0 } ?: 0
+                    s.command(it.giallotouch.bridge.GameCommand.Fight(k)); step(30) }
                 else if (s.yesNo != null) { s.command(it.giallotouch.bridge.GameCommand.Answer(true)); step(30) }
                 else { s.setKeys(NativeCore.KEY_A); step(4); s.setKeys(0); step(16) }
             }
