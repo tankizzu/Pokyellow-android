@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-02 – Torre Pokémon, Snorlax, Fucsiapoli e Koga (prove)
+- Prove: Torre Pokémon fino a Mr. Fuji (Pokéflauto), Snorlax svegliato col flauto dalla borsa dell'app, Strade 12-15,
+  Fucsiapoli e palestra di Koga (5 medaglie): nessun difetto dell'app trovato nelle registrazioni.
+
 ## 2026-12-01 – Erika, covo del Team Rocket, 984 risolto (D-128, D-129), 0.15.4
 - Toccando per camminare sui pavimenti con le frecce (covo del Team Rocket) il percorso sa dove porta ogni freccia
   (tabella del gioco nella ROM) e si ricalcola dopo ogni spinta (D-128).
