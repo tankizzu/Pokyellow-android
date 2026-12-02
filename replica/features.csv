@@ -1,0 +1,50 @@
+feature,area,priority,original,clone,notes
+Titolo e menu iniziale (continua/nuova/opzioni),avvio,must,yes,no,S01-S02
+Introduzione e nome del giocatore,avvio,must,yes,no,S03 tastiera del telefono
+Mappa a caselle con scorrimento,esplorazione,must,yes,no,S04
+Movimento con levetta virtuale,esplorazione,must,no,no,UX del committente (D-006/D-049); l'originale usa la croce
+Tocco per parlare con persone e cartelli,esplorazione,must,no,no,UX del committente
+Collisioni ostacoli e persone,esplorazione,must,yes,no,
+Porte e passaggi tra mappe,esplorazione,must,yes,no,
+Persone che camminano,esplorazione,should,yes,no,
+Dialoghi con testo che scorre,dialoghi,must,yes,no,S05
+Domande SI/NO,dialoghi,must,yes,no,
+Scelta creatura iniziale tra 3,storia,must,yes,no,S06
+Lotta col rivale,storia,must,yes,no,F01
+Incontri casuali nell'erba alta,lotta,must,yes,no,
+Lotta a turni con 4 mosse e PP,lotta,must,yes,no,S11-S12
+Tabella dei tipi (x2 x0.5 x0),lotta,must,yes,no,tabella nostra
+Formula danni con colpo critico e STAB,lotta,must,yes,no,
+Precisione e priorita per velocita,lotta,must,yes,no,
+Stati alterati (sonno veleno paralisi bruciatura),lotta,should,yes,no,
+Modifiche statistiche (+/- attacco ecc.),lotta,should,yes,no,
+Fuga dalle lotte selvatiche,lotta,must,yes,no,
+Cambio creatura in lotta,lotta,must,yes,no,
+IA dell'avversario,lotta,must,yes,no,semplice: preferisce mosse efficaci
+Allenatori con linea di vista,lotta,must,yes,no,F03
+Cattura con sfere,cattura,must,yes,no,S13
+Box per creature oltre la sesta,cattura,should,yes,no,S17
+Esperienza e livelli,crescita,must,yes,no,S14
+Nuove mosse col livello (dimentica una),crescita,must,yes,no,
+Evoluzione a un livello,crescita,should,yes,no,
+Squadra: vedere e riordinare,menu,must,yes,no,S08
+Scheda creatura,menu,must,yes,no,S09
+Borsa: usare strumenti,menu,must,yes,no,S10
+Negozio: comprare,citta,must,yes,no,S15
+Negozio: vendere,citta,could,yes,no,
+Centro cura,citta,must,yes,no,S16
+PC deposita/ritira,citta,should,yes,no,S17
+Raccolta creature (dex),menu,should,yes,no,S18
+Scheda allenatore e medaglie,menu,should,yes,no,S19
+Opzioni (velocita testo volume),menu,should,yes,no,S20
+Salvataggio manuale,salvataggi,must,yes,no,S21
+Salvataggio automatico all'uscita,salvataggi,must,no,no,richiesta tipica del committente
+Esporta/importa salvataggio,salvataggi,should,no,no,unico pezzo di backend
+Sconfitta: meta soldi e ritorno al centro,lotta,must,yes,no,F07
+Palestra con capopalestra e medaglia,storia,must,yes,no,F08 fine demo
+Musica di sottofondo,audio,could,yes,no,sintetizzata e originale
+Effetti sonori,audio,should,yes,no,sintetizzati e originali
+Creatura che segue il giocatore,esplorazione,could,yes,no,tratto del Giallo; mascotte nostra
+Scambi e lotte via cavo,rete,skip,yes,no,serve rete/hardware; fuori dalla demo
+Minigiochi e casino,extra,skip,yes,no,fuori dalla demo
+Nomi grafica musica mappe originali,contenuti,skip,yes,no,protetti: tutto nuovo
