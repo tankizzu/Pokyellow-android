@@ -28,6 +28,7 @@ compare nel menu in basso a sinistra e nel nome del file (`app/build/dist/Battit
 | 1 | 0.1.0 | Prototipo: cubo, salto, cambio di fase, livello breve |
 | 2 | 0.2.0 | Livello completo da 90 s, musica originale, impostazioni volume, pausa |
 | 3 | 0.3.0 | Navicella, portali (navicella/cubo, specchio, sottosopra), tasto gravità, numero di aggiornamento |
+| 4 | 0.4.0 | Mappa "Leo" fatta con l'editor (`tools/editor.html`): spuntoni appesi e massi nell'intro, nuovi spuntoni colorati, muro ciano spostato, mini tratto in navicella e scalinata nel drop |
 
 ## Comandi
 - **Metà destra dello schermo**: salto (tieni premuto per saltare di continuo).
