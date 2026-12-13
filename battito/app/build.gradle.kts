@@ -3,7 +3,7 @@ plugins {
 }
 
 // ── Numero di aggiornamento: +1 a ogni APK consegnato (vedi "Aggiornamenti" nel README) ──
-val aggiornamento = 6
+val aggiornamento = 7
 val versione = "0.$aggiornamento.0"
 
 android {

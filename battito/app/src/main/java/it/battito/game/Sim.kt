@@ -35,15 +35,42 @@ class Level(val name: String, rowsTopToBottom: List<String>) {
     fun at(x: Int, y: Int): Char =
         if (x < 0 || y < 0 || x >= width || y >= height) '.' else cells[y][x]
 
-    private val portals = CharArray(width) { x ->
-        (0 until height).map { cells[it][x] }.firstOrNull { it in PORTALS } ?: '.'
+    private fun scanPortal(x: Int): Char {
+        for (y in 0 until height) if (cells[y][x] in PORTALS) return cells[y][x]
+        return '.'
     }
+
+    private val portals = CharArray(width) { scanPortal(it) }
 
     /** Il portale presente nella colonna [x] (o '.'). */
     fun portalAt(x: Int): Char = if (x < 0 || x >= width) '.' else portals[x]
 
+    /** Cambia una cella (lo usa l'editor delle mappe). */
+    fun set(x: Int, y: Int, ch: Char) {
+        if (x < 0 || y < 0 || x >= width || y >= height) return
+        cells[y][x] = ch
+        portals[x] = scanPortal(x)
+    }
+
+    /** Righe dall'alto in basso, nello stesso formato del costruttore. */
+    fun rows(): List<String> = (height - 1 downTo 0).map { String(cells[it]) }
+
+    /** Rimette tutte le celle da righe salvate con [rows]. */
+    fun setRows(rowsTopToBottom: List<String>) {
+        for (y in 0 until height) {
+            val row = rowsTopToBottom.getOrNull(height - 1 - y) ?: ""
+            for (x in 0 until width) cells[y][x] = if (x < row.length) row[x] else '.'
+        }
+        for (x in 0 until width) portals[x] = scanPortal(x)
+    }
+
+    /** Numero di pezzi presenti. */
+    fun pieces(): Int = cells.sumOf { r -> r.count { it != '.' } }
+
     companion object {
         const val PORTALS = "NQ<>UD"
+        /** Tutti i caratteri validi in una mappa. */
+        const val PIECES = ".#CM^vcmpo" + PORTALS
 
         /** Unisce pezzi di livello (ognuno: righe dall'alto in basso, allineate in basso). */
         fun fromChunks(name: String, chunks: List<List<String>>): Level {
@@ -136,6 +163,12 @@ class Sim(val level: Level) {
     internal fun debugPlace(px: Float, py: Float, ph: Int, asShip: Boolean = false, mirrored: Boolean = false, grav: Int = 1) {
         x = px; y = py; phase = ph; ship = asShip; mirror = mirrored; baseGravity = grav
         lastGravity = grav; grounded = !asShip; lastPortal = px.toInt()
+    }
+
+    /** Parte da un punto qualunque del livello (prova "da qui" nell'editor). */
+    fun startAt(px: Float, py: Float, ph: Int, asShip: Boolean, mirrored: Boolean, grav: Int) {
+        reset()
+        debugPlace(px, py, ph, asShip, mirrored, grav)
     }
 
     fun setHold(h: Boolean) {

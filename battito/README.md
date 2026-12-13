@@ -31,6 +31,25 @@ compare nel menu in basso a sinistra e nel nome del file (`app/build/dist/Battit
 | 4 | 0.4.0 | Mappa "Leo" fatta con l'editor (`tools/editor.html`): spuntoni appesi e massi nell'intro, nuovi spuntoni colorati, muro ciano spostato, mini tratto in navicella e scalinata nel drop |
 | 5 | 0.5.0 | Mappa "Versione 0.2": più spuntoni e una pedana nel drop, scalinata a gradini prima del corridoio, portale navicella alla colonna 267 che porta la nave fino al portale cubo della colonna 502, muro e spuntoni appesi al soffitto nel corridoio |
 | 6 | 0.6.0 | Mappa "Versione 0.3": masso dell'intro alleggerito (più spazio sotto gli spuntoni appesi), portale navicella anticipato alla colonna 266 |
+| 7 | 0.7.0 | Sezione **CREA** nel gioco: 6 mappe personali, editor a griglia con tavolozza di 17 pezzi, disegno trascinando, annulla, prova dall'inizio o da qui, salvataggio automatico sul telefono |
+
+## Crea le tue mappe
+Dal menu, **CREA LE TUE MAPPE** apre 6 posti di salvataggio. Un posto libero si riempie con una mappa **VUOTA**
+o con una **COPIA** di Primo Battito; un posto pieno si può **MODIFICARE** o **GIOCARE**.
+
+Nell'editor:
+- **Tavolozza in basso**: scorri ◀▶, gomma ✕, blocco, blocchi ciano/magenta, spuntoni (a terra, appesi, ciano, magenta),
+  pedana, anello e i 6 portali (navicella, cubo, specchio, fine specchio, sottosopra, gravità normale).
+- **Tocca** una cella per mettere il pezzo; **trascina** per disegnarne tanti; toccare lo stesso pezzo lo toglie.
+  C'è un solo portale per colonna.
+- **Due dita** (o lo strumento ◀▶) per scorrere; la **minimappa** in alto porta subito in un punto.
+- **ANNULLA** torna indietro di un passo (fino a 60).
+- **▶ INIZIO** prova la mappa dall'inizio, **▶ DA QUI** dal punto che stai guardando (con lo stato dei portali già giusto).
+  Indietro/pausa → EDITOR per tornare a modificare.
+- Si salva da sola. Una mappa cambiata perde il record: per vedere **✓ COMPLETATA** va finita di nuovo dall'inizio.
+- La lunghezza è fissa: 768 colonne = 48 battute = 90 s, così la musica resta a tempo. I numeri sulla griglia sono le battute.
+
+Le mappe stanno nel telefono in `files/mappe/mappa_N.txt` (nome + 8 righe con la legenda di `Level`).
 
 ## Comandi
 - **Metà destra dello schermo**: salto (tieni premuto per saltare di continuo).

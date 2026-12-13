@@ -70,5 +70,22 @@ class ScreenshotTest {
         v.debugSim.setGravityHeld(false)
         tap(v, w - tile * 1.1f, tile * 1.1f)          // pausa
         shot(v, dir, "4-pausa")
+        tap(v, w / 2f, h * 0.42f + 2 * tile * 1.55f)     // menu
+        shot(v, dir, "5-menu")
+        v.debugMakerButton().let { tap(v, it.centerX(), it.centerY()) }
+        shot(v, dir, "6-crea")
+        v.debugCardButton(0, 1).let { tap(v, it.centerX(), it.centerY()) }   // copia di Primo Battito
+        v.debugSetCam(258f)
+        v.debugPaletteRect(11).let { tap(v, it.centerX(), it.centerY()) }    // portale navicella
+        shot(v, dir, "7-editor")
+        v.debugEditButton(0).let { tap(v, it.centerX(), it.centerY()) }
+        shot(v, dir, "8-editor-menu")
+        v.onBack(); v.onBack()
+        v.debugCardButton(1, 0).let { tap(v, it.centerX(), it.centerY()) }   // mappa vuota
+        v.debugSetCam(-1f)
+        v.debugPaletteRect(2).let { tap(v, it.centerX(), it.centerY()) }    // blocco
+        for (x in 3..9) tap(v, (x + 1.5f) * tile, h - 1.5f * tile - 0.5f * tile)
+        v.onBack()
+        shot(v, dir, "9-crea-con-mappe")
     }
 }

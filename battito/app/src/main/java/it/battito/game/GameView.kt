@@ -2,6 +2,7 @@ package it.battito.game
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -32,20 +33,51 @@ import kotlin.random.Random
  *          metà SINISTRA = cambio colore (ciano ↔ magenta),
  *          tasto rotondo in basso a destra = gravità invertita finché lo tieni premuto.
  *          In alto a destra: pausa / impostazioni.
+ * Sezione CREA: 6 mappe personali con editor a griglia (vedi la parte "editor" in fondo).
  */
 @SuppressLint("ViewConstructor")
 class GameView(context: Context, private val audio: AudioEngine) : View(context), Choreographer.FrameCallback {
 
-    private enum class Mode { MENU, SETTINGS, PLAY, PAUSED, DEAD, WON }
+    private enum class Mode { MENU, SETTINGS, PLAY, PAUSED, DEAD, WON, MAKER, EDITOR, EDIT_MENU }
 
-    private val level = Levels.primo
-    private val sim = Sim(level)
+    private var level: Level = Levels.primo
+    private var sim = Sim(level)
     private var mode = Mode.MENU
     /** Da dove si è aperta la schermata impostazioni (MENU o PAUSED). */
     private var settingsReturn = Mode.MENU
 
     private val settings = Settings(context)
     private var best = settings.best(level)
+
+    // Sezione CREA
+    private val store = MapStore(context)
+    /** Mappa personale in uso (-1 = Primo Battito). */
+    private var slot = -1
+    /** Si sta provando la mappa dall'editor. */
+    private var testing = false
+    /** Colonna da cui parte la prova (0 = dall'inizio). */
+    private var testFrom = 0
+    private val slotLevels = arrayOfNulls<Level>(MapStore.SLOTS)
+    private val slotBitmaps = arrayOfNulls<Bitmap>(MapStore.SLOTS)
+    private var editCam = -1f
+    private var tool = 2
+    private var editDirty = false
+    private val undo = ArrayDeque<List<String>>()
+    private var strokeSnapshot: List<String>? = null
+    private var strokeChanged = false
+    private var paintPointer = -1
+    private var paintErase = false
+    private var lastPaintCell = -1
+    private var lastPX = 0f
+    private var lastPY = 0f
+    private var panPointer = -1
+    private var panLastX = 0f
+    private var miniPointer = -1
+    private var miniBitmap: Bitmap? = null
+    private var miniDirty = true
+    private var confirmDelete = false
+    private var msg = ""
+    private var msgT = 0f
     private var attempts = 0
     private var stateTimer = 0f
     private var time = 0f
@@ -117,6 +149,13 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
     internal val debugSim: Sim get() = sim
     internal fun debugUpdate(dt: Float) = update(dt)
     internal fun debugSnapMirror() { mirrorAnim = if (sim.mirror) -1f else 1f }
+    internal val debugMode: String get() = mode.name
+    internal val debugLevel: Level get() = level
+    internal fun debugCardButton(i: Int, k: Int) = cardButton(i, k, RectF())
+    internal fun debugEditButton(i: Int) = editButton(i, RectF())
+    internal fun debugPaletteRect(i: Int) = paletteRect(i, RectF())
+    internal fun debugMakerButton() = makerButton(RectF())
+    internal fun debugSetCam(x: Float) { editCam = x }
 
     // ───────────────────────── ciclo di vita ─────────────────────────
 
@@ -124,7 +163,8 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
         if (running) return
         running = true
         lastNs = 0L
-        if (mode == Mode.MENU || (mode == Mode.SETTINGS && settingsReturn == Mode.MENU)) audio.playMenuLoop()
+        if (mode == Mode.MENU || mode == Mode.MAKER || mode == Mode.EDITOR || mode == Mode.EDIT_MENU ||
+            (mode == Mode.SETTINGS && settingsReturn == Mode.MENU)) audio.playMenuLoop()
         Choreographer.getInstance().postFrameCallback(this)
     }
 
@@ -133,7 +173,10 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
         Choreographer.getInstance().removeFrameCallback(this)
         jumpPointers.clear(); gravityPointers.clear(); keyJump = false; keyGravity = false
         syncInput()
+        if (paintPointer >= 0) endStroke()
+        panPointer = -1; miniPointer = -1
         when (mode) {
+            Mode.EDITOR, Mode.EDIT_MENU -> saveCurrent()
             Mode.PLAY -> pauseGame()
             Mode.DEAD -> { mode = Mode.MENU }
             else -> {}
@@ -145,7 +188,10 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
         Mode.MENU -> false
         Mode.SETTINGS -> { closeSettings(); true }
         Mode.PLAY -> { pauseGame(); true }
-        Mode.PAUSED, Mode.DEAD, Mode.WON -> { goToMenu(); true }
+        Mode.PAUSED, Mode.DEAD, Mode.WON -> { exitRun(); true }
+        Mode.MAKER -> { goToMenu(); true }
+        Mode.EDITOR -> { saveCurrent(); openMaker(); true }
+        Mode.EDIT_MENU -> { mode = Mode.EDITOR; confirmDelete = false; true }
     }
 
     override fun doFrame(frameTimeNanos: Long) {
@@ -170,14 +216,35 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
     // ───────────────────────── transizioni ─────────────────────────
 
     private fun startRun() {
-        sim.reset()
+        if (testing && testFrom > 0) {
+            placeForTest()
+            audio.playFrom(testFrom / Sim.SPEED)
+        } else {
+            sim.reset()
+            audio.playFromStart()
+        }
         syncInput()
-        mirrorAnim = 1f
+        mirrorAnim = if (sim.mirror) -1f else 1f
         attempts++
         mode = Mode.PLAY
         acc = 0f; rot = 0f
         trail.clear()
-        audio.playFromStart()
+    }
+
+    private fun setLevel(l: Level) {
+        level = l
+        sim = Sim(l)
+        best = settings.best(l)
+        miniDirty = true
+    }
+
+    /** Uscita da una corsa: torna all'editor (prova), alla sezione CREA (mappa personale) o al menu. */
+    private fun exitRun() {
+        when {
+            testing -> backToEditor()
+            slot >= 0 -> openMaker()
+            else -> goToMenu()
+        }
     }
 
     private fun pauseGame() {
@@ -195,6 +262,8 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
 
     private fun goToMenu() {
         mode = Mode.MENU
+        testing = false; slot = -1
+        if (level !== Levels.primo) setLevel(Levels.primo)
         jumpPointers.clear(); gravityPointers.clear(); syncInput()
         particles.clear()
         sim.reset(); mirrorAnim = 1f
@@ -280,6 +349,7 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
                 if (stateTimer <= 0f) startRun()
             }
             Mode.WON -> stateTimer -= dt
+            Mode.EDITOR, Mode.EDIT_MENU -> msgT = (msgT - dt).coerceAtLeast(0f)
             else -> {}
         }
 
@@ -316,6 +386,7 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
     }
 
     private fun saveBest(pct: Int) {
+        if (testing && testFrom > 0) return   // una prova "da qui" non vale come record
         if (pct > best) {
             best = pct
             settings.saveBest(level, best)
@@ -398,10 +469,13 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
         val idx = e.actionIndex
         val id = e.getPointerId(idx)
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> onPointerDown(id, e.getX(idx), e.getY(idx))
-            MotionEvent.ACTION_MOVE -> if (dragSlider >= 0) {
-                val pi = e.findPointerIndex(dragPointer)
-                if (pi >= 0) setVolume(dragSlider, (e.getX(pi) - trackLeft()) / (trackRight() - trackLeft()))
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> onPointerDown(id, e.getX(idx), e.getY(idx), e.pointerCount)
+            MotionEvent.ACTION_MOVE -> {
+                if (dragSlider >= 0) {
+                    val pi = e.findPointerIndex(dragPointer)
+                    if (pi >= 0) setVolume(dragSlider, (e.getX(pi) - trackLeft()) / (trackRight() - trackLeft()))
+                }
+                if (mode == Mode.EDITOR) onEditorMove(e)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 jumpPointers -= id
@@ -410,32 +484,46 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
                     if (dragSlider == 1) audio.blip()   // anteprima del volume effetti
                     dragSlider = -1; dragPointer = -1
                 }
+                if (id == paintPointer) endStroke()
+                if (id == panPointer) panPointer = -1
+                if (id == miniPointer) miniPointer = -1
             }
-            MotionEvent.ACTION_CANCEL -> { jumpPointers.clear(); gravityPointers.clear(); dragSlider = -1 }
+            MotionEvent.ACTION_CANCEL -> {
+                jumpPointers.clear(); gravityPointers.clear(); dragSlider = -1
+                if (paintPointer >= 0) endStroke()
+                panPointer = -1; miniPointer = -1
+            }
         }
         syncInput()
         return true
     }
 
-    private fun onPointerDown(id: Int, x: Float, y: Float) {
+    private fun onPointerDown(id: Int, x: Float, y: Float, pointers: Int = 1) {
         when (mode) {
-            Mode.MENU -> if (inCornerButton(x, y)) openSettings() else startRun()
+            Mode.MENU -> when {
+                inCornerButton(x, y) -> openSettings()
+                makerButton(rect).contains(x, y) -> { click(); openMaker() }
+                else -> startRun()
+            }
             Mode.PLAY -> when {
                 inCornerButton(x, y) -> { pauseGame(); click() }
                 inGravityButton(x, y) -> gravityPointers += id
                 x < width / 2f -> togglePhase()
                 else -> jumpPointers += id
             }
-            Mode.DEAD -> if (inCornerButton(x, y)) goToMenu()
+            Mode.DEAD -> if (inCornerButton(x, y)) exitRun()
             Mode.PAUSED -> {
                 when {
                     pauseButton(0, rect).contains(x, y) || inCornerButton(x, y) -> { click(); resumeGame() }
                     pauseButton(1, rect).contains(x, y) -> openSettings()
-                    pauseButton(2, rect).contains(x, y) -> { click(); goToMenu() }
+                    pauseButton(2, rect).contains(x, y) -> { click(); exitRun() }
                 }
             }
             Mode.SETTINGS -> onSettingsDown(id, x, y)
-            Mode.WON -> if (stateTimer <= 0f) { click(); goToMenu() }
+            Mode.WON -> if (stateTimer <= 0f) { click(); exitRun() }
+            Mode.MAKER -> onMakerDown(x, y)
+            Mode.EDITOR -> onEditorDown(id, x, y, pointers)
+            Mode.EDIT_MENU -> onEditMenuDown(x, y)
         }
     }
 
@@ -468,7 +556,7 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
         when (keyCode) {
             KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> when (mode) {
                 Mode.MENU -> startRun()
-                Mode.WON -> if (stateTimer <= 0f) goToMenu()
+                Mode.WON -> if (stateTimer <= 0f) exitRun()
                 Mode.PAUSED -> resumeGame()
                 else -> { keyJump = true; sim.setHold(true) }
             }
@@ -512,6 +600,8 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
+        if (mode == Mode.EDITOR || mode == Mode.EDIT_MENU) { drawEditor(c, w, h); return }
+        if (mode == Mode.MAKER) { drawMaker(c, w, h); return }
         camX = sim.x - (w * 0.28f) / tile
 
         c.drawRect(0f, 0f, w, h, bg)
@@ -544,6 +634,7 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
             Mode.SETTINGS -> drawSettings(c, w, h)
             Mode.PAUSED -> { drawHud(c, w, h); drawPauseMenu(c, w, h) }
             Mode.WON -> drawWin(c, w, h)
+            Mode.MAKER, Mode.EDITOR, Mode.EDIT_MENU -> {}
             else -> { drawHud(c, w, h); drawPauseIcon(c); drawGravityButton(c) }
         }
     }
@@ -601,7 +692,7 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
                 '#' -> drawBlock(c, l, t, r, bt, blockFill, blockLine, b)
                 'C', 'M' -> {
                     val col = if (ch == 'C') cyan else magenta
-                    if (sim.isSolid(ch)) drawBlock(c, l, t, r, bt, col, Color.WHITE, b)
+                    if (editorView || sim.isSolid(ch)) drawBlock(c, l, t, r, bt, col, Color.WHITE, b)
                     else {
                         dashed.color = Color.argb(90, Color.red(col), Color.green(col), Color.blue(col))
                         val ins = tile * 0.12f
@@ -610,8 +701,8 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
                 }
                 '^' -> drawSpike(c, l, t, r, bt, up = true, color = Color.rgb(245, 240, 255), ghost = false)
                 'v' -> drawSpike(c, l, t, r, bt, up = false, color = Color.rgb(245, 240, 255), ghost = false)
-                'c' -> drawSpike(c, l, t, r, bt, up = true, color = cyan, ghost = sim.phase != 0)
-                'm' -> drawSpike(c, l, t, r, bt, up = true, color = magenta, ghost = sim.phase != 1)
+                'c' -> drawSpike(c, l, t, r, bt, up = true, color = cyan, ghost = !editorView && sim.phase != 0)
+                'm' -> drawSpike(c, l, t, r, bt, up = true, color = magenta, ghost = !editorView && sim.phase != 1)
                 'p' -> {
                     fill.color = yellow
                     rect.set(l + tile * 0.1f, bt - tile * 0.22f, r - tile * 0.1f, bt)
@@ -867,14 +958,15 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
         c.drawText("IMPOSTAZIONI", x, y + r + tile * 0.4f, text)
     }
 
-    private fun drawButton(c: Canvas, r: RectF, label: String, accent: Int) {
+    private fun drawButton(c: Canvas, r: RectF, label: String, accent: Int, size: Float = 0.45f) {
         fill.color = Color.argb(200, 20, 14, 46)
         c.drawRoundRect(r, tile * 0.25f, tile * 0.25f, fill)
         stroke.color = accent
         c.drawRoundRect(r, tile * 0.25f, tile * 0.25f, stroke)
-        text.textSize = tile * 0.45f
+        // la scritta si rimpicciolisce se il pulsante è stretto
+        text.textSize = minOf(tile * size, r.width() * 0.88f / (label.length * 0.62f))
         text.color = Color.WHITE
-        c.drawText(label, r.centerX(), r.centerY() + tile * 0.16f, text)
+        c.drawText(label, r.centerX(), r.centerY() + text.textSize * 0.36f, text)
     }
 
     private fun drawHud(c: Canvas, w: Float, h: Float) {
@@ -893,7 +985,7 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
         text.textAlign = Paint.Align.LEFT
         text.textSize = tile * 0.3f
         text.color = Color.argb(180, 255, 255, 255)
-        c.drawText("TENTATIVO $attempts", tile * 0.5f, tile * 0.65f, text)
+        c.drawText((if (testing) "PROVA · " else "") + "TENTATIVO $attempts", tile * 0.5f, tile * 0.65f, text)
         text.textAlign = Paint.Align.CENTER
 
         val r = tile * 0.32f
@@ -941,7 +1033,9 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
         val pulse = 0.55f + 0.45f * sin(time * 4f)
         text.textSize = tile * 0.48f
         text.color = Color.argb((pulse * 255).toInt(), 255, 255, 255)
-        c.drawText("TOCCA PER GIOCARE", w / 2, ty + tile * 4.0f, text)
+        c.drawText("TOCCA PER GIOCARE", w / 2, ty + tile * 3.75f, text)
+
+        drawButton(c, makerButton(rect), "CREA LE TUE MAPPE", yellow, 0.4f)
 
         text.textAlign = Paint.Align.LEFT
         text.textSize = tile * 0.26f
@@ -958,7 +1052,7 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
         c.drawText("PAUSA", w / 2, h * 0.27f, text)
         drawButton(c, pauseButton(0, rect), "RIPRENDI", cyan)
         drawButton(c, pauseButton(1, rect), "IMPOSTAZIONI", Color.WHITE)
-        drawButton(c, pauseButton(2, rect), "MENU", magenta)
+        drawButton(c, pauseButton(2, rect), if (testing) "EDITOR" else "MENU", magenta)
     }
 
     private fun drawSettings(c: Canvas, w: Float, h: Float) {
@@ -1046,6 +1140,583 @@ class GameView(context: Context, private val audio: AudioEngine) : View(context)
         if (stateTimer <= 0f) {
             text.color = Color.argb(200, 255, 255, 255)
             c.drawText("Tocca per tornare al menu", w / 2, h * 0.4f + tile * 2.1f, text)
+        }
+    }
+
+    // ═════════════════════════ sezione CREA ═════════════════════════
+
+    private val editorView get() = mode == Mode.EDITOR || mode == Mode.EDIT_MENU
+
+    /** Pezzi della tavolozza. 'H' = scorri la vista, 'X' = gomma, gli altri sono celle del livello. */
+    private val palette = "HX#CM^vcmpoNQ<>UD"
+
+    private fun pieceName(ch: Char): String = when (ch) {
+        'H' -> "SCORRI: trascina per muovere la vista"
+        'X' -> "GOMMA"
+        '#' -> "BLOCCO"
+        'C' -> "BLOCCO CIANO (solido quando sei ciano)"
+        'M' -> "BLOCCO MAGENTA (solido quando sei magenta)"
+        '^' -> "SPUNTONE"
+        'v' -> "SPUNTONE APPESO"
+        'c' -> "SPUNTONE CIANO"
+        'm' -> "SPUNTONE MAGENTA"
+        'p' -> "PEDANA (salto alto)"
+        'o' -> "ANELLO (tocca mentre lo attraversi)"
+        'N' -> "PORTALE NAVICELLA"
+        'Q' -> "PORTALE CUBO"
+        '<' -> "PORTALE SPECCHIO"
+        '>' -> "FINE SPECCHIO"
+        'U' -> "PORTALE SOTTOSOPRA"
+        else -> "PORTALE GRAVITÀ NORMALE"
+    }
+
+    private fun toast(t: String) { msg = t; msgT = 1.8f }
+
+    // ───── schermata delle mappe ─────
+
+    private fun openMaker() {
+        testing = false
+        slot = -1
+        mode = Mode.MAKER
+        jumpPointers.clear(); gravityPointers.clear(); syncInput()
+        particles.clear()
+        if (level !== Levels.primo) setLevel(Levels.primo)
+        sim.reset(); mirrorAnim = 1f
+        for (i in 0 until MapStore.SLOTS) {
+            slotLevels[i] = store.load(i)
+            slotBitmaps[i] = slotLevels[i]?.let { mapBitmap(it) }
+        }
+        audio.playMenuLoop()
+    }
+
+    private fun makerButton(out: RectF): RectF {
+        val bw = tile * 6.4f; val bh = tile * 1.0f
+        val cy = height - tile * 1.1f
+        return out.apply { set(width / 2f - bw / 2, cy - bh / 2, width / 2f + bw / 2, cy + bh / 2) }
+    }
+
+    private fun makerBack(out: RectF): RectF = out.apply { set(tile * 0.4f, tile * 0.35f, tile * 3.6f, tile * 1.25f) }
+
+    private fun card(i: Int, out: RectF): RectF {
+        val left = tile * 0.6f; val right = width - tile * 0.6f
+        val top = tile * 1.7f; val bottom = height - tile * 0.45f
+        val gap = tile * 0.4f
+        val cw = (right - left - gap * 2) / 3f
+        val ch = (bottom - top - gap) / 2f
+        val col = i % 3; val row = i / 3
+        val l = left + col * (cw + gap); val t = top + row * (ch + gap)
+        return out.apply { set(l, t, l + cw, t + ch) }
+    }
+
+    /** I due pulsanti in fondo a una scheda: 0 = sinistra, 1 = destra. */
+    private fun cardButton(i: Int, k: Int, out: RectF): RectF {
+        val cr = card(i, out)
+        val pad = tile * 0.25f
+        val bw = (cr.width() - pad * 3) / 2
+        val l = cr.left + pad + k * (bw + pad)
+        val b = cr.bottom - pad
+        return out.apply { set(l, b - tile * 0.9f, l + bw, b) }
+    }
+
+    private fun previewRect(i: Int, out: RectF): RectF {
+        val cr = card(i, out)
+        return out.apply { set(cr.left + tile * 0.25f, cr.top + tile * 0.95f, cr.right - tile * 0.25f, cr.bottom - tile * 1.75f) }
+    }
+
+    private fun onMakerDown(x: Float, y: Float) {
+        if (makerBack(rect).contains(x, y)) { click(); goToMenu(); return }
+        for (i in 0 until MapStore.SLOTS) {
+            if (!card(i, rect).contains(x, y)) continue
+            val k = (0..1).firstOrNull { cardButton(i, it, rect).contains(x, y) } ?: return
+            click()
+            val l = slotLevels[i]
+            if (l != null) {
+                if (k == 0) openEditor(i, l) else playSlot(i, l)
+            } else {
+                val nl = if (k == 0) MapStore.empty(MapStore.slotName(i)) else MapStore.copyOf(Levels.primo, MapStore.slotName(i))
+                store.save(i, nl)
+                settings.saveBest(nl, 0)
+                openEditor(i, nl)
+            }
+            return
+        }
+    }
+
+    private fun playSlot(i: Int, l: Level) {
+        slot = i
+        testing = false
+        setLevel(l)
+        attempts = 0
+        startRun()
+    }
+
+    // ───── editor ─────
+
+    private fun openEditor(i: Int, l: Level) {
+        slot = i
+        testing = false
+        setLevel(l)
+        sim.reset(); mirrorAnim = 1f
+        undo.clear()
+        editDirty = false
+        editCam = -1f
+        confirmDelete = false
+        mode = Mode.EDITOR
+        toast("Tocca per mettere un pezzo · trascina per disegnare · due dita per scorrere")
+        audio.playMenuLoop()
+    }
+
+    private fun backToEditor() {
+        testing = false
+        mode = Mode.EDITOR
+        jumpPointers.clear(); gravityPointers.clear(); syncInput()
+        particles.clear()
+        sim.reset(); mirrorAnim = 1f
+        audio.playMenuLoop()
+    }
+
+    private fun saveCurrent() {
+        if (slot < 0 || !editDirty) return
+        store.save(slot, level)
+        settings.saveBest(level, 0)      // mappa cambiata: il record va rifatto
+        best = 0
+        editDirty = false
+    }
+
+    private fun startTest(fromHere: Boolean) {
+        saveCurrent()
+        testing = true
+        testFrom = if (fromHere) (editCam + 2f).toInt().coerceIn(0, level.width - 1) else 0
+        attempts = 0
+        startRun()
+    }
+
+    /** Prova "da qui": ricostruisce lo stato dei portali fino a quella colonna e trova un punto libero. */
+    private fun placeForTest() {
+        var ship = false; var mirror = false; var grav = 1
+        for (col in 0..testFrom) when (level.portalAt(col)) {
+            'N' -> ship = true; 'Q' -> ship = false
+            '<' -> mirror = true; '>' -> mirror = false
+            'U' -> grav = -1; 'D' -> grav = 1
+        }
+        fun free(ch: Char) = ch == '.' || ch == 'o' || ch in Level.PORTALS
+        val order = if (grav > 0 || ship) (0 until level.height) else (level.height - 1 downTo 0)
+        var row = 0
+        for (r in order) if (free(level.at(testFrom, r)) && free(level.at(testFrom + 1, r))) { row = r; break }
+        val py = if (grav < 0 && !ship) row + 1f - Sim.SIZE else row.toFloat()
+        sim.startAt(testFrom.toFloat(), py, 0, ship, mirror, grav)
+        if (sim.overlapsSolid()) sim.togglePhase()   // dentro un blocco ciano: parti magenta
+        if (!sim.alive) sim.startAt(testFrom.toFloat(), py, 0, ship, mirror, grav)
+    }
+
+    private fun topBarH() = tile * 1.2f
+
+    /** Pulsanti in alto: 0 menu, 1 annulla, 2 prova dall'inizio, 3 prova da qui. */
+    private val editLabels = arrayOf("MENU", "ANNULLA", "▶ INIZIO", "▶ DA QUI")
+    private val editWidths = floatArrayOf(2.0f, 2.6f, 2.6f, 2.6f)
+    private fun editButton(i: Int, out: RectF): RectF {
+        var l = tile * 0.3f
+        for (k in 0 until i) l += tile * (editWidths[k] + 0.2f)
+        return out.apply { set(l, tile * 0.15f, l + tile * editWidths[i], tile * 1.05f) }
+    }
+
+    private fun miniRect(out: RectF): RectF {
+        val l = editButton(3, out).right + tile * 0.35f
+        return out.apply { set(l, tile * 0.2f, width - tile * 0.3f, tile * 1.0f) }
+    }
+
+    private fun paletteSize() = minOf(tile * 1.15f, (width - tile * 0.6f) / palette.length - tile * 0.08f)
+    private fun paletteRect(i: Int, out: RectF): RectF {
+        val s = paletteSize(); val gap = tile * 0.08f
+        val total = palette.length * s + (palette.length - 1) * gap
+        val l = (width - total) / 2 + i * (s + gap)
+        val cy = groundY + (height - groundY) / 2 + tile * 0.05f
+        return out.apply { set(l, cy - s / 2, l + s, cy + s / 2) }
+    }
+
+    private fun viewCols() = width / tile
+    private fun clampCam(v: Float) = v.coerceIn(-2f, level.width - viewCols() + 2f)
+
+    private fun onEditorDown(id: Int, x: Float, y: Float, pointers: Int) {
+        if (pointers >= 2) {
+            // seconda dita: si scorre la vista e il tratto appena iniziato si annulla
+            if (paintPointer >= 0) cancelStroke()
+            panPointer = id; panLastX = x
+            return
+        }
+        when {
+            y < topBarH() -> {
+                for (i in 0..3) if (editButton(i, rect).contains(x, y)) {
+                    click()
+                    when (i) {
+                        0 -> { mode = Mode.EDIT_MENU; confirmDelete = false }
+                        1 -> undoLast()
+                        2 -> startTest(false)
+                        3 -> startTest(true)
+                    }
+                    return
+                }
+                if (miniRect(rect).contains(x, y)) { miniPointer = id; scrollToMini(x) }
+            }
+            y > groundY + tile * 0.1f -> {
+                for (i in palette.indices) if (paletteRect(i, rect).let { it.inset(-tile * 0.04f, -tile * 0.15f); it.contains(x, y) }) {
+                    tool = i; click()
+                    toast(pieceName(palette[i]))
+                    return
+                }
+            }
+            palette[tool] == 'H' -> { panPointer = id; panLastX = x }
+            else -> beginStroke(id, x, y)
+        }
+    }
+
+    private fun onEditorMove(e: MotionEvent) {
+        if (paintPointer >= 0) {
+            val pi = e.findPointerIndex(paintPointer)
+            if (pi >= 0) {
+                // si riempiono anche le celle saltate con un trascinamento veloce
+                val nx = e.getX(pi); val ny = e.getY(pi)
+                val n = (hypot(nx - lastPX, ny - lastPY) / (tile * 0.3f)).toInt().coerceAtLeast(1)
+                for (k in 1..n) paintAt(lastPX + (nx - lastPX) * k / n, lastPY + (ny - lastPY) * k / n, false)
+                lastPX = nx; lastPY = ny
+            }
+        }
+        if (panPointer >= 0) {
+            val pi = e.findPointerIndex(panPointer)
+            if (pi >= 0) {
+                editCam = clampCam(editCam - (e.getX(pi) - panLastX) / tile)
+                panLastX = e.getX(pi)
+            }
+        }
+        if (miniPointer >= 0) {
+            val pi = e.findPointerIndex(miniPointer)
+            if (pi >= 0) scrollToMini(e.getX(pi))
+        }
+    }
+
+    private fun scrollToMini(x: Float) {
+        val r = miniRect(rect)
+        val f = ((x - r.left) / r.width()).coerceIn(0f, 1f)
+        editCam = clampCam(f * level.width - viewCols() / 2f)
+    }
+
+    private fun beginStroke(id: Int, x: Float, y: Float) {
+        paintPointer = id
+        strokeSnapshot = level.rows()
+        strokeChanged = false
+        lastPaintCell = -1
+        lastPX = x; lastPY = y
+        paintAt(x, y, true)
+    }
+
+    private fun endStroke() {
+        val snap = strokeSnapshot
+        if (strokeChanged && snap != null) {
+            undo.addLast(snap)
+            while (undo.size > 60) undo.removeFirst()
+            editDirty = true
+        }
+        paintPointer = -1; strokeSnapshot = null
+    }
+
+    private fun cancelStroke() {
+        strokeSnapshot?.let { if (strokeChanged) { level.setRows(it); miniDirty = true } }
+        paintPointer = -1; strokeSnapshot = null
+    }
+
+    private fun undoLast() {
+        val last = undo.removeLastOrNull()
+        if (last == null) { toast("Niente da annullare"); return }
+        level.setRows(last)
+        editDirty = true; miniDirty = true
+    }
+
+    private fun paintAt(x: Float, y: Float, first: Boolean) {
+        if (y < topBarH() || y > groundY) return
+        val col = floor(editCam + x / tile).toInt()
+        val row = floor((groundY - y) / tile).toInt()
+        if (col !in 0 until level.width || row !in 0 until level.height) return
+        val key = col * 16 + row
+        if (key == lastPaintCell) return
+        lastPaintCell = key
+        val t = palette[tool]
+        val cur = level.at(col, row)
+        if (first) paintErase = t == 'X' || cur == t      // toccare lo stesso pezzo lo toglie
+        if (!first && t in Level.PORTALS && !paintErase) return   // i portali si mettono uno alla volta
+        if (paintErase) {
+            if (cur == '.') return
+            level.set(col, row, '.')
+        } else {
+            if (cur == t) return
+            if (t in Level.PORTALS) for (yy in 0 until level.height) if (level.at(col, yy) in Level.PORTALS) level.set(col, yy, '.')
+            level.set(col, row, t)
+            if (first) audio.click()
+        }
+        strokeChanged = true; miniDirty = true
+    }
+
+    private fun onEditMenuDown(x: Float, y: Float) {
+        when {
+            pauseButton(0, rect).contains(x, y) -> { click(); mode = Mode.EDITOR; confirmDelete = false }
+            pauseButton(1, rect).contains(x, y) -> { click(); saveCurrent(); openMaker() }
+            pauseButton(2, rect).contains(x, y) -> {
+                click()
+                if (!confirmDelete) confirmDelete = true
+                else {
+                    store.delete(slot)
+                    settings.saveBest(level, 0)
+                    editDirty = false
+                    openMaker()
+                }
+            }
+        }
+    }
+
+    // ───── disegno della sezione CREA ─────
+
+    private fun pieceColor(ch: Char): Int = when (ch) {
+        '#' -> blockLine
+        'C', 'c' -> cyan
+        'M', 'm' -> magenta
+        '^', 'v' -> Color.rgb(245, 240, 255)
+        'p', 'o' -> yellow
+        else -> portalColor(ch)
+    }
+
+    /** Miniatura della mappa: un pixel per cella. */
+    private fun mapBitmap(l: Level): Bitmap {
+        val b = Bitmap.createBitmap(l.width, l.height, Bitmap.Config.ARGB_8888)
+        for (x in 0 until l.width) {
+            val p = l.portalAt(x)
+            for (y in 0 until l.height) {
+                val ch = l.at(x, y)
+                val col = when {
+                    ch != '.' -> pieceColor(ch)
+                    p != '.' -> Color.argb(90, Color.red(portalColor(p)), Color.green(portalColor(p)), Color.blue(portalColor(p)))
+                    else -> Color.TRANSPARENT
+                }
+                b.setPixel(x, l.height - 1 - y, col)
+            }
+        }
+        return b
+    }
+
+    private val pixelPaint = Paint().apply { isFilterBitmap = false }
+
+    private fun drawMapPreview(c: Canvas, b: Bitmap?, r: RectF) {
+        fill.color = Color.argb(200, 6, 4, 18)
+        c.drawRect(r, fill)
+        if (b != null) c.drawBitmap(b, null, r, pixelPaint)
+        fill.color = Color.argb(160, Color.red(cyan), Color.green(cyan), Color.blue(cyan))
+        c.drawRect(r.left, r.bottom - 2f, r.right, r.bottom, fill)
+    }
+
+    private fun drawMaker(c: Canvas, w: Float, h: Float) {
+        camX = time * 2f
+        c.drawRect(0f, 0f, w, h, bg)
+        drawBackdrop(c, w)
+        fill.color = Color.argb(150, 6, 4, 18)
+        c.drawRect(0f, 0f, w, h, fill)
+
+        text.textSize = tile * 0.7f
+        text.color = Color.WHITE
+        c.drawText("CREA LE TUE MAPPE", w / 2, tile * 1.15f, text)
+        drawButton(c, makerBack(rect), "◀ MENU", Color.WHITE, 0.38f)
+
+        for (i in 0 until MapStore.SLOTS) {
+            val l = slotLevels[i]
+            val cr = card(i, RectF())
+            fill.color = panelFill
+            c.drawRoundRect(cr, tile * 0.3f, tile * 0.3f, fill)
+            stroke.color = if (l != null) Color.argb(170, 140, 124, 255) else Color.argb(90, 255, 255, 255)
+            c.drawRoundRect(cr, tile * 0.3f, tile * 0.3f, stroke)
+
+            text.textAlign = Paint.Align.LEFT
+            text.textSize = tile * 0.42f
+            text.color = Color.WHITE
+            c.drawText(l?.name ?: MapStore.slotName(i), cr.left + tile * 0.3f, cr.top + tile * 0.65f, text)
+            text.textAlign = Paint.Align.RIGHT
+            text.textSize = tile * 0.3f
+            if (l != null) {
+                val b = settings.best(l)
+                text.color = if (b >= 100) Color.rgb(90, 255, 140) else Color.argb(190, 255, 255, 255)
+                c.drawText(if (b >= 100) "✓ COMPLETATA" else "MIGLIORE $b%", cr.right - tile * 0.3f, cr.top + tile * 0.62f, text)
+            } else {
+                text.color = Color.argb(140, 255, 255, 255)
+                c.drawText("LIBERO", cr.right - tile * 0.3f, cr.top + tile * 0.62f, text)
+            }
+            text.textAlign = Paint.Align.CENTER
+
+            val pr = previewRect(i, RectF())
+            if (l != null) {
+                drawMapPreview(c, slotBitmaps[i], pr)
+                text.textSize = tile * 0.26f
+                text.color = Color.argb(160, 255, 255, 255)
+                c.drawText("${l.pieces()} pezzi", pr.centerX(), pr.bottom + tile * 0.36f, text)
+                drawButton(c, cardButton(i, 0, rect), "MODIFICA", cyan, 0.36f)
+                drawButton(c, cardButton(i, 1, rect), "GIOCA", magenta, 0.36f)
+            } else {
+                text.textSize = tile * 0.36f
+                text.color = Color.argb(170, 255, 255, 255)
+                c.drawText("+ NUOVA MAPPA", pr.centerX(), pr.centerY() + tile * 0.12f, text)
+                drawButton(c, cardButton(i, 0, rect), "VUOTA", yellow, 0.36f)
+                drawButton(c, cardButton(i, 1, rect), "COPIA PRIMO BATTITO", yellow, 0.36f)
+            }
+        }
+    }
+
+    private fun drawEditor(c: Canvas, w: Float, h: Float) {
+        if (editCam < -1.5f) editCam = -1f
+        editCam = clampCam(editCam)
+        camX = editCam
+        c.drawRect(0f, 0f, w, h, bg)
+        drawBackdrop(c, w)
+        drawEditorGrid(c, w)
+        drawLevel(c, w)
+        drawGround(c, w, h)
+        drawFinish(c)
+        // punto di partenza
+        if (sx(0f) > -tile) {
+            stroke.color = cyan
+            val s = Sim.SIZE * tile
+            c.drawRect(sx(0f), sy(Sim.SIZE), sx(0f) + s, sy(0f), stroke)
+            text.textSize = tile * 0.24f
+            text.color = cyan
+            c.drawText("VIA", sx(0f) + s / 2, sy(Sim.SIZE) - tile * 0.15f, text)
+        }
+
+        // barra in alto
+        fill.color = Color.argb(235, 10, 8, 28)
+        c.drawRect(0f, 0f, w, topBarH(), fill)
+        fill.color = Color.argb(120, 140, 124, 255)
+        c.drawRect(0f, topBarH() - 2f, w, topBarH(), fill)
+        val accents = intArrayOf(Color.WHITE, Color.WHITE, Color.rgb(90, 255, 140), Color.rgb(90, 255, 140))
+        for (i in 0..3) drawButton(c, editButton(i, rect), editLabels[i], accents[i], 0.36f)
+        val mr = miniRect(RectF())
+        if (miniDirty || miniBitmap == null) { miniBitmap = mapBitmap(level); miniDirty = false }
+        drawMapPreview(c, miniBitmap, mr)
+        val vl = mr.left + mr.width() * (editCam / level.width)
+        val vr = mr.left + mr.width() * ((editCam + viewCols()) / level.width)
+        stroke.color = Color.WHITE
+        c.drawRect(maxOf(vl, mr.left), mr.top - 3f, minOf(vr, mr.right), mr.bottom + 3f, stroke)
+
+        // tavolozza in basso
+        fill.color = Color.argb(225, 10, 8, 28)
+        c.drawRect(0f, groundY + tile * 0.12f, w, h, fill)
+        for (i in palette.indices) drawPaletteItem(c, i)
+
+        // pezzo scelto e messaggi
+        text.textAlign = Paint.Align.LEFT
+        text.textSize = tile * 0.3f
+        text.color = Color.argb(200, 255, 255, 255)
+        c.drawText("PEZZO: " + pieceName(palette[tool]), tile * 0.4f, topBarH() + tile * 0.8f, text)
+        text.textAlign = Paint.Align.CENTER
+        if (msgT > 0f && mode == Mode.EDITOR) {
+            text.textSize = tile * 0.34f
+            val tw = text.measureText(msg) + tile * 0.8f
+            val my = topBarH() + tile * 1.6f
+            fill.color = Color.argb((minOf(1f, msgT * 2f) * 210).toInt(), 10, 8, 28)
+            rect.set(w / 2 - tw / 2, my - tile * 0.45f, w / 2 + tw / 2, my + tile * 0.25f)
+            c.drawRoundRect(rect, tile * 0.2f, tile * 0.2f, fill)
+            text.color = Color.argb((minOf(1f, msgT * 2f) * 255).toInt(), 255, 255, 255)
+            c.drawText(msg, w / 2, my, text)
+        }
+
+        if (mode == Mode.EDIT_MENU) {
+            fill.color = Color.argb(185, 6, 4, 18)
+            c.drawRect(0f, 0f, w, h, fill)
+            text.textSize = tile * 0.8f
+            text.color = Color.WHITE
+            c.drawText(level.name, w / 2, h * 0.27f, text)
+            text.textSize = tile * 0.3f
+            text.color = Color.argb(170, 255, 255, 255)
+            c.drawText("${level.pieces()} pezzi · le modifiche si salvano da sole", w / 2, h * 0.27f + tile * 0.6f, text)
+            drawButton(c, pauseButton(0, rect), "CONTINUA", cyan)
+            drawButton(c, pauseButton(1, rect), "SALVA ED ESCI", Color.WHITE)
+            drawButton(c, pauseButton(2, rect), if (confirmDelete) "TOCCA ANCORA: ELIMINA" else "ELIMINA MAPPA", magenta)
+        }
+    }
+
+    private fun drawEditorGrid(c: Canvas, w: Float) {
+        val top = sy(Sim.WORLD_TOP)
+        // fuori dalla mappa: zona scura
+        fill.color = Color.argb(140, 0, 0, 0)
+        if (sx(0f) > 0f) c.drawRect(0f, top, sx(0f), groundY, fill)
+        if (sx(level.width.toFloat()) < w) c.drawRect(sx(level.width.toFloat()), top, w, groundY, fill)
+        // tetto del mondo
+        fill.color = Color.argb(90, 255, 150, 40)
+        c.drawRect(0f, top - 1.5f, w, top + 1.5f, fill)
+        for (r in 1 until level.height) {
+            fill.color = Color.argb(16, 255, 255, 255)
+            c.drawRect(0f, sy(r.toFloat()) - 0.5f, w, sy(r.toFloat()) + 0.5f, fill)
+        }
+        val from = floor(camX).toInt(); val to = (camX + w / tile).toInt() + 1
+        text.textAlign = Paint.Align.LEFT
+        text.textSize = tile * 0.24f
+        for (col in from..to) {
+            if (col < 0 || col > level.width) continue
+            val px = sx(col.toFloat())
+            val bar = col % 16 == 0
+            fill.color = Color.argb(if (bar) 70 else 16, 255, 255, 255)
+            c.drawRect(px - (if (bar) 1.5f else 0.5f), top, px + (if (bar) 1.5f else 0.5f), groundY, fill)
+            if (bar && col < level.width) {
+                text.color = Color.argb(150, 255, 255, 255)
+                c.drawText("${col / 16 + 1}", px + tile * 0.08f, top + tile * 0.3f, text)
+            }
+        }
+        text.textAlign = Paint.Align.CENTER
+    }
+
+    private fun drawPaletteItem(c: Canvas, i: Int) {
+        val r = paletteRect(i, RectF())
+        val ch = palette[i]
+        val sel = i == tool
+        fill.color = if (sel) Color.argb(230, 40, 30, 90) else Color.argb(160, 20, 14, 46)
+        c.drawRoundRect(r, tile * 0.18f, tile * 0.18f, fill)
+        stroke.color = if (sel) yellow else Color.argb(90, 255, 255, 255)
+        c.drawRoundRect(r, tile * 0.18f, tile * 0.18f, stroke)
+        val s = r.width() * 0.62f
+        val l = r.centerX() - s / 2; val t = r.centerY() - s / 2
+        when (ch) {
+            'H' -> {
+                text.textSize = r.width() * 0.32f; text.color = Color.WHITE
+                c.drawText("◀▶", r.centerX(), r.centerY() + text.textSize * 0.36f, text)
+            }
+            'X' -> {
+                stroke.color = magenta
+                c.drawLine(l, t, l + s, t + s, stroke); c.drawLine(l + s, t, l, t + s, stroke)
+            }
+            '#' -> drawBlock(c, l, t, l + s, t + s, blockFill, blockLine, 0f)
+            'C' -> drawBlock(c, l, t, l + s, t + s, cyan, Color.WHITE, 0f)
+            'M' -> drawBlock(c, l, t, l + s, t + s, magenta, Color.WHITE, 0f)
+            '^' -> drawSpike(c, l, t, l + s, t + s, true, Color.rgb(245, 240, 255), false)
+            'v' -> drawSpike(c, l, t, l + s, t + s, false, Color.rgb(245, 240, 255), false)
+            'c' -> drawSpike(c, l, t, l + s, t + s, true, cyan, false)
+            'm' -> drawSpike(c, l, t, l + s, t + s, true, magenta, false)
+            'p' -> {
+                fill.color = yellow
+                rect.set(l, t + s * 0.7f, l + s, t + s)
+                c.drawRoundRect(rect, s * 0.1f, s * 0.1f, fill)
+            }
+            'o' -> {
+                stroke.color = yellow
+                c.drawCircle(r.centerX(), r.centerY(), s * 0.42f, stroke)
+            }
+            else -> {
+                val col = portalColor(ch)
+                rect.set(r.centerX() - s * 0.28f, t - s * 0.1f, r.centerX() + s * 0.28f, t + s * 1.1f)
+                fill.color = Color.argb(90, Color.red(col), Color.green(col), Color.blue(col))
+                c.drawRoundRect(rect, s * 0.28f, s * 0.28f, fill)
+                stroke.color = col
+                c.drawRoundRect(rect, s * 0.28f, s * 0.28f, stroke)
+                val lab = when (ch) { 'N' -> "N"; 'Q' -> "Q"; '<' -> "⇄"; '>' -> "⇄"; 'U' -> "⇅"; else -> "⇅" }
+                text.textSize = s * 0.42f; text.color = Color.WHITE
+                c.drawText(lab, r.centerX(), r.centerY() + text.textSize * 0.36f, text)
+                if (ch == '>' || ch == 'D') {   // "fine": barretta sotto
+                    fill.color = Color.WHITE
+                    c.drawRect(r.centerX() - s * 0.2f, t + s * 1.0f, r.centerX() + s * 0.2f, t + s * 1.06f, fill)
+                }
+            }
         }
     }
 }
