@@ -29,6 +29,7 @@ compare nel menu in basso a sinistra e nel nome del file (`app/build/dist/Battit
 | 2 | 0.2.0 | Livello completo da 90 s, musica originale, impostazioni volume, pausa |
 | 3 | 0.3.0 | Navicella, portali (navicella/cubo, specchio, sottosopra), tasto gravità, numero di aggiornamento |
 | 4 | 0.4.0 | Mappa "Leo" fatta con l'editor (`tools/editor.html`): spuntoni appesi e massi nell'intro, nuovi spuntoni colorati, muro ciano spostato, mini tratto in navicella e scalinata nel drop |
+| 5 | 0.5.0 | Mappa "Versione 0.2": più spuntoni e una pedana nel drop, scalinata a gradini prima del corridoio, portale navicella alla colonna 267 che porta la nave fino al portale cubo della colonna 502, muro e spuntoni appesi al soffitto nel corridoio |
 
 ## Comandi
 - **Metà destra dello schermo**: salto (tieni premuto per saltare di continuo).

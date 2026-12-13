@@ -48,6 +48,9 @@ class ScreenshotTest {
         // scorci di livello: (colonna, altezza, colore, navicella, specchio, gravità dei portali, tasto gravità)
         data class P(val x: Float, val y: Float, val ph: Int, val ship: Boolean = false, val mir: Boolean = false, val g: Int = 1, val gh: Boolean = false)
         val punti = listOf(
+            "v02-scalinata" to P(244f, 0f, 0),
+            "v02-navicella" to P(266f, 4f, 0, ship = true),
+            "v02-soffitto" to P(298f, 2f, 0, ship = true),
             "leo-intro" to P(36f, 0f, 0),
             "leo-navicella" to P(163f, 2.5f, 0, ship = true),
             "gravita" to P(268f, 2.1f, 0, gh = true),
