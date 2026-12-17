@@ -568,6 +568,7 @@ int ev_render(GB_gameboy_t *gb, const uint32_t *frame, uint32_t *out, int out_h,
         }
         src1 = game1; src2 = game2;
     }
+    st->dbg_rc = (cur_pal + 1) * 100 + (recolor ? 1 : 0) * 10 + fallback;
 
     /* 3. Disegno: righe sopra e sotto dalla mappa, al centro l'immagine originale. */
     for (int row = 0; row < out_h; row++) {
