@@ -2179,7 +2179,7 @@ class ZzGlitchTest : AppScreensHarness() {
                     s.command(it.giallotouch.bridge.GameCommand.Fight(k)); step(30) }
                 else if (s.yesNo != null) { s.command(it.giallotouch.bridge.GameCommand.Answer(true)); step(30) }
                 // ogni tanto B: esce dalla schermata "Scegli un POKéMON" del cambio (stile Cambio) e manda avanti i testi
-                else { s.setKeys(if (snap().inBattle && b % 4 == 3) NativeCore.KEY_B else NativeCore.KEY_A); step(4); s.setKeys(0); step(16) }
+                else { s.setKeys(if (b % 4 == 3) NativeCore.KEY_B else NativeCore.KEY_A); step(4); s.setKeys(0); step(16) }
             }
             val m = snap().party.firstOrNull()
             if (m != null) { s.writeMemoryForTest(0xD16F + 1, m.maxHp shr 8); s.writeMemoryForTest(0xD16F + 2, m.maxHp and 0xFF); s.writeMemoryForTest(0xD16F + 4, 0); s.writeMemoryForTest(0xD16F + 29, 30); s.writeMemoryForTest(0xD16F + 30, 30) }
