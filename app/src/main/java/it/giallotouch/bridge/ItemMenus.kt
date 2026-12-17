@@ -37,6 +37,11 @@ object ItemMenus {
     fun trainerCard(tiles: ByteArray): Boolean =
         tiles.size >= 360 && (tiles[0].toInt() and 0xFF) == 0x79 && NOME.indices.all { (tiles[2 * 20 + 2 + it].toInt() and 0xFF) == NOME[it] }
 
+    /** La mappa delle città di VOLO: nome della città in alto e le frecce ▲▼ (0xED 0xEE) nell'angolo, mappa sotto (D-130). */
+    fun flyMap(tiles: ByteArray): Boolean =
+        tiles.size >= 360 && (tiles[18].toInt() and 0xFF) == 0xED && (tiles[19].toInt() and 0xFF) == 0xEE &&
+            (20 until 40).all { (tiles[it].toInt() and 0xFF) in 0x60..0x6F }
+
     fun read(vars: ByteArray, tiles: ByteArray, scrollOffset: Int): Screen {
         fun t(x: Int, y: Int) = tiles[y * 20 + x].toInt() and 0xFF
         val topY = vars[0].toInt() and 0xFF

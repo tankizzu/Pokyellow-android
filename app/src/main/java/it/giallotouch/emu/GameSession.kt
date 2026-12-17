@@ -699,6 +699,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
     val itemTrace = StringBuilder()
     /** Dopo una mossa fuori lotta: fotogrammi in cui il testo del gioco sulla mappa può liberare l'immagine (D-125). */
     private var fieldMoveEnd = 0
+    private var fieldPartyFrames = 0
 
     /** SQUADRA e BORSA in lotta dalle liste dell'app (D-050): l'esecutore guida i menu del gioco senza mostrarli. */
     private val battleExecutor = BattleActionExecutor()
@@ -775,7 +776,7 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
             itemResult = itemExecutor.result == ItemActionExecutor.Result.DONE
             itemBusy = false
             if (currentItemAction is ItemAction.OpenTrainer && itemResult == true) trainerOpening = 120
-            if (currentItemAction is ItemAction.FieldMove) fieldMoveEnd = 60 * 10
+            if (currentItemAction is ItemAction.FieldMove) { fieldMoveEnd = 60 * 10; fieldPartyFrames = 0 }
             // Usato su un Pokémon: dopo il messaggio del gioco ("…recupera 20 PS") si richiudono i menu vecchi (D-051).
             if ((currentItemAction as? ItemAction.Use)?.target != null && itemResult == true) { pendingClose = true; pendingCloseFrames = 60 * 60; pendingFree = 0 }
             currentItemAction = null
@@ -866,6 +867,9 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
         if (closingFrames > 0 && etherList) closingFrames = 0
         if (closingFrames > 0) {
             closingFrames--
+            // Mappa di VOLO aperta: la scelta della città è del giocatore, niente B che la richiude (D-130).
+            NativeCore.nativeReadRange(handle, MemoryMapIt.TILE_MAP, tileMap)
+            if (ItemMenus.flyMap(tileMap)) { closingFrames = 0; return 0 }
             if (closingFrames % 24 == 0) {
                 NativeCore.nativeReadRange(handle, MenuReader.MENU_VARS, menuVars)
                 NativeCore.nativeReadRange(handle, MemoryMapIt.TILE_MAP, tileMap)
@@ -1492,7 +1496,11 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                 // al suo menu della squadra; l'app lo richiude come dopo uno strumento.
                 if (fieldMoveEnd > 0 && !itemExecutor.busy && closingFrames == 0) {
                     val k = ItemMenus.read(frameVars, frameTiles, 0).kind
-                    if (k == ItemMenus.Kind.PARTY || k == ItemMenus.Kind.PARTY_SUB || k == ItemMenus.Kind.START_MENU) { closingFrames = 60 * 8; closingCalm = 0; fieldMoveEnd = 0 }
+                    // Il menu della squadra deve restare per un po': scelto VOLO, resta ancora qualche fotogramma prima
+                    // della mappa delle città, e un B in quel momento la richiudeva (D-130).
+                    fieldPartyFrames = if (k == ItemMenus.Kind.PARTY || k == ItemMenus.Kind.PARTY_SUB || k == ItemMenus.Kind.START_MENU) fieldPartyFrames + 1 else 0
+                    if (ItemMenus.flyMap(frameTiles)) { fieldMoveEnd = 0; itemHold = false }
+                    if (fieldPartyFrames >= 30) { closingFrames = 60 * 8; closingCalm = 0; fieldMoveEnd = 0; fieldPartyFrames = 0 }
                 }
                 val hide = hidingOldMenus()
                 val boxes = buildList {

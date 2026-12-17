@@ -2,12 +2,23 @@ package it.giallotouch.bridge
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GameMenuTest {
 
     private fun vars(y: Int, x: Int, cur: Int) = byteArrayOf(y.toByte(), x.toByte(), cur.toByte(), 0x7F, 1, 0x11, 0)
     private fun screenWithCursor(x: Int, y: Int) = ByteArray(MenuReader.SCREEN_SIZE).also { it[y * 20 + x] = 0xED.toByte() }
+
+    @Test
+    fun mappaDiVolo() {   // D-130: la mappa delle città di VOLO (nome in alto, ▲▼, mappa sotto) non va richiusa
+        val tiles = ByteArray(360) { 0x7F }
+        tiles[18] = 0xED.toByte(); tiles[19] = 0xEE.toByte()
+        for (i in 20 until 40) tiles[i] = 0x66
+        assertTrue(ItemMenus.flyMap(tiles))
+        tiles[25] = 0x7F
+        assertFalse(ItemMenus.flyMap(tiles))
+    }
 
     @Test
     fun riconosceMenuPrincipaleEMosse() {

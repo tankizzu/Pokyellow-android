@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-17 – Zafferanopoli, Silph S.p.A., Sabrina, VOLO dall'app (D-130), 0.15.5
+- VOLO usato dalla scheda del Pokémon: la mappa delle città resta aperta per scegliere dove andare (prima l'app la
+  richiudeva subito, D-130).
+- Prove: ritorno per le Strade 15-12 e Lavandonia, Acqua Fresca dal distributore sul tetto del Centro Commerciale,
+  guardia di Zafferanopoli, Silph S.p.A. (Chiave Magnetica, rivale, Jessie e James, Giovanni, Master Ball), palestra di
+  Sabrina (6 medaglie), TAGLIO sulla Strada 16, MN Volo dalla casa della ragazza, volo fino a Biancavilla. Nessun altro
+  difetto dell'app nelle registrazioni (lampo nella Silph = dissolvenza del gioco quando Giovanni se ne va).
+
 ## 2026-12-02 – Torre Pokémon, Snorlax, Fucsiapoli e Koga (prove)
 - Prove: Torre Pokémon fino a Mr. Fuji (Pokéflauto), Snorlax svegliato col flauto dalla borsa dell'app, Strade 12-15,
   Fucsiapoli e palestra di Koga (5 medaglie): nessun difetto dell'app trovato nelle registrazioni.
