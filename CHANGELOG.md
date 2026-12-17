@@ -1,11 +1,13 @@
 # CHANGELOG
 
 ## 2026-12-17 – Zafferanopoli, Silph S.p.A., Sabrina, VOLO dall'app (D-130), 0.15.5
+- MT/MN dalla borsa: la squadra del gioco "Su quale POKéMON usare la MT?" non ha più la prima riga coperta dal
+  riquadro del testo (D-131).
 - VOLO usato dalla scheda del Pokémon: la mappa delle città resta aperta per scegliere dove andare (prima l'app la
   richiudeva subito, D-130).
 - Prove: ritorno per le Strade 15-12 e Lavandonia, Acqua Fresca dal distributore sul tetto del Centro Commerciale,
   guardia di Zafferanopoli, Silph S.p.A. (Chiave Magnetica, rivale, Jessie e James, Giovanni, Master Ball), palestra di
-  Sabrina (6 medaglie), TAGLIO sulla Strada 16, MN Volo dalla casa della ragazza, volo fino a Biancavilla. Nessun altro
+  Sabrina (6 medaglie), TAGLIO sulla Strada 16, MN Volo dalla casa della ragazza, volo fino a Biancavilla, SURF dall'app sulla Strada 21 fino all'Isola Cannella. Nessun altro
   difetto dell'app nelle registrazioni (lampo nella Silph = dissolvenza del gioco quando Giovanni se ne va).
 
 ## 2026-12-02 – Torre Pokémon, Snorlax, Fucsiapoli e Koga (prove)

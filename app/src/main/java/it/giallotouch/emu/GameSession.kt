@@ -1395,7 +1395,11 @@ class GameSession(private val storage: SaveStorage, private val rom: ByteArray) 
                     !shopMenuShown && !pcMenuShown && !boxMenuShown && !trainerCardShown && mainMenuItems == 0 && !namingShown
                 val partyAfterField = (fieldMoveEnd > 0 || closingFrames > 0) && (frameTiles[1 * 20 + 4].toInt() and 0xFF) == 0x71 &&
                     (frameTiles[14 * 20 + 1].toInt() and 0xFF) == 0x92 && (frameTiles[14 * 20 + 2].toInt() and 0xFF) == 0xA2
-                var dialog = !unknownMenu && !itemExecutor.busy && !battleSplit && !trainerCardShown && !namingShown && mainMenuItems == 0 &&
+                // Squadra del gioco per una MT/MN ("Su quale POKéMON usare la MT?", ABILE/INCAPACE): si vede com'è nel gioco,
+                // col testo in basso; spostato in alto il riquadro copriva la prima riga (PIKACHU, D-131).
+                val tmParty = !pendingClose && fieldMoveEnd == 0 && closingFrames == 0 && (frameTiles[13].toInt() and 0xFF) == 0x6E &&
+                    (frameTiles[20 + 12].toInt() and 0xFF).let { it == 0x80 || it == 0x88 }
+                var dialog = !tmParty && !unknownMenu && !itemExecutor.busy && !battleSplit && !trainerCardShown && !namingShown && mainMenuItems == 0 &&
                     NativeCore.nativeReadMemory(handle, MemoryMapIt.IS_IN_BATTLE) == 0 && dialogAtBottom(frameTiles) &&
                     // dopo una mossa fuori lotta non usabile, "Scegli un POKéMON." del menu del gioco che l'app richiude (D-125)
                     !partyAfterField
