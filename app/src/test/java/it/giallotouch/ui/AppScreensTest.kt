@@ -2166,7 +2166,10 @@ class ZzGlitchTest : AppScreensHarness() {
         fun lotta() {
             fase("lotta"); var b = 0
             while ((snap().inBattle || !snap().freeRoam) && b++ < 800) {
-                if (snap().inBattle && s.battleMenuShown && !s.commandBusy) { s.writeMemoryForTest(it.giallotouch.bridge.MemoryMapIt.ENEMY_MON_HP, 0); s.writeMemoryForTest(it.giallotouch.bridge.MemoryMapIt.ENEMY_MON_HP + 1, 1) }
+                if (snap().inBattle && s.battleMenuShown && !s.commandBusy) { s.writeMemoryForTest(it.giallotouch.bridge.MemoryMapIt.ENEMY_MON_HP, 0); s.writeMemoryForTest(it.giallotouch.bridge.MemoryMapIt.ENEMY_MON_HP + 1, 1)
+                    // il nostro in campo resta in piedi (PS al massimo, niente stato): un KO forzerebbe il cambio
+                    val bm = it.giallotouch.bridge.MemoryMapIt.BATTLE_MON; val mx = s.memoryForTest(bm + 15, 2).map { it.toInt() and 0xFF }
+                    s.writeMemoryForTest(bm + 1, mx[0]); s.writeMemoryForTest(bm + 2, mx[1]); s.writeMemoryForTest(bm + 4, 0) }
                 if (s.battleMenuShown && !s.commandBusy) {
                     // una mossa che fa danno (FULMINE, TUONOSHOCK, TUONO, ATTACCO RAPIDO, AZIONE): AZIONE non tocca gli Spettri
                     val ids = s.memoryForTest(0xD177, 4).map { it.toInt() and 0xFF }
