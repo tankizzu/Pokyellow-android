@@ -2164,7 +2164,7 @@ class ZzGlitchTest : AppScreensHarness() {
         var faseOra = "inizio"
         var turno = 0
         fun lotta() {
-            fase("lotta"); var b = 0
+            fase("lotta"); var b = 0; var sn = 0
             while ((snap().inBattle || !snap().freeRoam) && b++ < 800) {
                 if (snap().inBattle && s.battleMenuShown && !s.commandBusy) { s.writeMemoryForTest(it.giallotouch.bridge.MemoryMapIt.ENEMY_MON_HP, 0); s.writeMemoryForTest(it.giallotouch.bridge.MemoryMapIt.ENEMY_MON_HP + 1, 1)
                     // il nostro in campo resta in piedi (PS al massimo, niente stato): un KO forzerebbe il cambio
@@ -2180,7 +2180,8 @@ class ZzGlitchTest : AppScreensHarness() {
                     val good = pref.map { ids.indexOf(it) }.filter { it >= 0 }.ifEmpty { listOf(0) }
                     val k = good[turno++ % good.size]
                     s.command(it.giallotouch.bridge.GameCommand.Fight(k)); step(30) }
-                else if (s.yesNo != null) { s.command(it.giallotouch.bridge.GameCommand.Answer(true)); step(30) }
+                // Sì/No in lotta alternati partendo da No: "vuoi cambiare?" → No; mossa nuova: "cancellare?" No, "smettere?" Sì
+                else if (s.yesNo != null) { s.command(it.giallotouch.bridge.GameCommand.Answer(sn++ % 2 == 1)); step(30) }
                 // ogni tanto B: esce dalla schermata "Scegli un POKéMON" del cambio (stile Cambio) e manda avanti i testi
                 else { s.setKeys(if (b % 4 == 3) NativeCore.KEY_B else NativeCore.KEY_A); step(4); s.setKeys(0); step(16) }
             }
